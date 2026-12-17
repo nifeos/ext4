@@ -110,7 +110,7 @@ fn stamp(name: &str, clock: Stopped, touch: bool) -> (i64, bool) {
 }
 
 #[test]
-fn a_change_carries_the_wall_clock_to_the_second() {
+fn a_change_carries_the_wall_clock_whole_seconds() {
     let (seconds, clean) = stamp(
         "wall-clock-known.img",
         Stopped(Some(1_765_000_000_999_999_999)),

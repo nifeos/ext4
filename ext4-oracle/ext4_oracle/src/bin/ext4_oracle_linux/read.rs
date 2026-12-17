@@ -1,4 +1,4 @@
-//! The kernel read oracle: Linux mounts each corpus image read-only and prints its manifest in the
+//! The kernel read harness: Linux mounts each corpus image read-only and prints its manifest in the
 //! fields `debugfs_manifest.py` prints, so `kernel_compare.py` can hold it to what `debugfs` reads.
 //! Linux checks the corpus's expected manifests here; it is never the model for the server's code.
 //!
@@ -22,7 +22,7 @@
 //! A failure on the Linux side carries its errno (`READ-ERROR errno 5`), so it never equals the
 //! `READ-ERROR` or `MISSING` token `debugfs_manifest.py` prints for a failure of its own.
 //!
-//! Name: provisional, minted 2026-12-02 (UTC) by lane/ext4-kernel-read-oracle. calef names files.
+//! Name: provisional, minted 2026-12-02 (UTC) by lane/ext4-kernel-read. calef names files.
 
 use std::ffi::{CString, c_char, c_int, c_ulong};
 use std::fs::{self, File};
@@ -89,7 +89,7 @@ const FIEMAP_BATCH: usize = 256;
 #[repr(C)]
 struct Fiemap {
     start: u64,
-    length: u64,
+    length_bytes: u64,
     flags: u32,
     mapped_extents: u32,
     extent_count: u32,
@@ -103,7 +103,7 @@ struct Fiemap {
 struct FiemapExtent {
     logical: u64,
     physical: u64,
-    length: u64,
+    length_bytes: u64,
     reserved64: [u64; 2],
     flags: u32,
     reserved: [u32; 3],
@@ -235,10 +235,10 @@ pub(super) fn guest(device: &str, at: &str) {
     record(END);
 }
 
-/// Record one line for every entry under `dir`, whose path in the volume is `prefix`.
-fn walk(dir: &Path, prefix: &[u8], lines: &mut Vec<String>) {
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("read_dir {}: {e}", dir.display()))
+/// Record one line for every entry under `directory`, whose path in the volume is `prefix`.
+fn walk(directory: &Path, prefix: &[u8], lines: &mut Vec<String>) {
+    let mut entries: Vec<_> = fs::read_dir(directory)
+        .unwrap_or_else(|e| panic!("read_dir {}: {e}", directory.display()))
         .map(|e| e.unwrap())
         .collect();
     entries.sort_by_key(|e| e.file_name());
@@ -403,7 +403,7 @@ fn extents(path: &Path, block: u64) -> String {
     loop {
         let mut map = Box::new(Fiemap {
             start,
-            length: u64::MAX - start,
+            length_bytes: u64::MAX - start,
             flags: 0,
             mapped_extents: 0,
             extent_count: FIEMAP_BATCH as u32,
@@ -427,13 +427,13 @@ fn extents(path: &Path, block: u64) -> String {
             out.push(format!(
                 "{}+{}@{}{unwritten}",
                 e.logical / block,
-                e.length.div_ceil(block),
+                e.length_bytes.div_ceil(block),
                 e.physical / block
             ));
         }
         match got.last() {
             Some(last) if last.flags & FIEMAP_EXTENT_LAST == 0 => {
-                start = last.logical + last.length;
+                start = last.logical + last.length_bytes;
             }
             _ => break,
         }

@@ -53,7 +53,8 @@ const ROLE_CHECK: u64 = 1;
 // The report's first word: `mkfs`'s, so a caller reads either program's report the same way.
 /// A filesystem was created and a file written into it. ASCII `MKFSD`.
 const R_MADE: u64 = 0x_4D_4B_46_53_44;
-/// No entropy endpoint, so nothing was created: a filesystem UUID that is not random is not unique.
+/// No entropy endpoint, so nothing was created: a filesystem universally unique identifier (UUID)
+/// that is not random is not unique.
 const R_NO_ENTROPY: u64 = 0x_4E_4F_52_4E_47;
 /// No block-service endpoint, so there is no disk to read a table off or write a filesystem to.
 const R_NO_DISK: u64 = 0x_4E_4F_44_53_4B;
@@ -256,7 +257,7 @@ fn result(word: i64) -> Result<u64, ErrorNumber> {
 /// is the partition's length, so every address `rsext4` computes lands inside the partition by
 /// construction, and one past it is refused here, before it reaches the block server.
 ///
-/// The ext4 server program's `IpcBlocks` plus an origin and a length, as `mkfs`'s `PartitionDisk`
+/// The ext4 server program's `InterProcessCommunicationBlocks` plus an origin and a length, as `mkfs`'s `PartitionDisk`
 /// is the RedoxFS server's `IpcDisk` plus the same two.
 #[derive(Clone, Copy)]
 struct PartitionBlocks {

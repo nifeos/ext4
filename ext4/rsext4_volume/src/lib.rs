@@ -1,8 +1,8 @@
 //! **An `rsext4` mount as `ext4_server`'s [`Volume`]**, over any block device the server can read.
-//! The oracle's server path (`ext4-oracle/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
+//! The test harness's server path (`ext4-oracle/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
 //! file through it, the ext4 fuzz targets (`ext4-oracle/ext4_oracle_fuzz`) serve the generated corpus
 //! through it, and the ext4 server program (`ext4_server_program`) serves a block device through
-//! it, under QEMU today, so all three judge the same adapter. The oracle's write path
+//! it, under QEMU today, so all three judge the same adapter. The test harness's write path
 //! (`bin/ext4_oracle_server_write.rs`), the server program and this crate's own `ext4_from_tree`,
 //! which writes base-image's launch volume and every boot disk, mount it writable.
 //!
@@ -17,9 +17,9 @@
 //! `no_std` with `alloc`, so the program that runs it on target links the same adapter the host
 //! tools judge. `rsext4` is adopted as the ext4 server's implementation (record#420, ruled
 //! 2026-12-04 UTC) through this crate, which is in the `ext4` package; `deny.toml` names it the one
-//! wrapper of `rsext4` outside the oracle and fuzz workspaces.
+//! wrapper of `rsext4` outside the test harness and fuzz workspaces.
 //!
-//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation as the oracle's
+//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation as the test crate's
 //! `volume` module; the crate name is provisional, minted 2026-12-01 (UTC) by
 //! lane/190-ext4-server-qemu. calef names crates.
 
@@ -73,7 +73,7 @@ pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
 /// refuses the mount with, `Ext4Error::io` as [`mount`] answers it, or `Ext4Error::read_only`
 /// when the device cannot say its logical block size, since [`Sectors`] then takes no writes.
 ///
-/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle.
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write.
 pub fn mount_writable<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
     mount_writable_with_clock(blocks, FixedClock)
 }
@@ -94,20 +94,20 @@ pub fn mount_writable_with_clock<B: BlockDevice, C: WallClock + Clone + Send + '
     open(sectors, true, clock)
 }
 
-/// How many random bytes [`format`] takes: sixteen for the filesystem's universally unique
+/// How many random bytes [`format()`] takes: sixteen for the filesystem's universally unique
 /// identifier (UUID) and sixteen for its directory hash seed, in that order, each made a version 4
 /// UUID by `rsext4`.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
 pub const FORMAT_RANDOM_BYTES: usize = 32;
 
-/// The filesystem block size [`format`] makes: what `mkfs.ext4` picks for a volume of 512 MiB and
+/// The filesystem block size [`format()`] makes: what `mkfs.ext4` picks for a volume of 512 MiB and
 /// over, and the block capability's transfer unit, so one filesystem block is one block `CALL`.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
 pub const FORMAT_BLOCK_BYTES: u32 = 4096;
 
-/// The on-disk inode size [`format`] makes: room for the extended attributes the store keeps in
+/// The on-disk inode size [`format()`] makes: room for the extended attributes the store keeps in
 /// the inode.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
@@ -144,7 +144,7 @@ pub fn format<B: BlockDevice>(
     rsext4::format_with_entropy(device, ReadClock(FixedClock), &mut drawn, options).map(drop)
 }
 
-/// The bytes [`format`] was given, as `rsext4`'s entropy source: each asked for once, in order, and
+/// The bytes [`format()`] was given, as `rsext4`'s entropy source: each asked for once, in order, and
 /// a request past the end refused rather than answered with a repeat.
 struct Drawn {
     random: [u8; FORMAT_RANDOM_BYTES],
@@ -245,7 +245,7 @@ pub trait WallClock {
 }
 
 /// The time a change is stamped with when no clock can say: the corpus's own `SOURCE_DATE_EPOCH`,
-/// which is also the time the write oracle tells `e2fsck` it is, so no inode reads as written in
+/// which is also the time the write test harness tells `e2fsck` it is, so no inode reads as written in
 /// the future.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
@@ -296,7 +296,7 @@ pub struct Ext4Volume<B: BlockDevice> {
 impl<B: BlockDevice> Ext4Volume<B> {
     /// Unmount: on a writable mount, commit the journal and flush, as `rsext4` unmounts.
     ///
-    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle.
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write.
     pub fn unmount(mut self) -> Result<(), Ext4Error> {
         self.file_system.unmount()
     }
@@ -805,6 +805,295 @@ mod tests {
         assert!(
             disk.bytes.borrow().iter().all(|&b| b == 0),
             "nothing was written"
+        );
+    }
+
+    #[derive(Clone)]
+    struct Stopped(Option<u64>);
+
+    impl WallClock for Stopped {
+        fn wall_nanoseconds(&self) -> Option<u64> {
+            self.0
+        }
+    }
+
+    #[test]
+    fn namespace_prefixes_all_namespaces() {
+        use rsext4::XattrNamespace::*;
+        assert_eq!(namespace(User), "user.");
+        assert_eq!(namespace(Trusted), "trusted.");
+        assert_eq!(namespace(Security), "security.");
+        assert_eq!(namespace(System), "system.");
+        assert_eq!(namespace(PosixAclAccess), "system.posix_acl_access");
+        assert_eq!(namespace(PosixAclDefault), "system.posix_acl_default");
+        assert_eq!(namespace(Other(99)), "Other(99).");
+        assert_eq!(namespace(Lustre), "Lustre.");
+        assert_eq!(namespace(RichAcl), "RichAcl.");
+        assert_eq!(namespace(Encryption), "Encryption.");
+        assert_eq!(namespace(Hurd), "Hurd.");
+    }
+
+    #[test]
+    fn error_number_maps_every_known_kind() {
+        use rsext4::Ext4ErrorKind::*;
+        let cases = [
+            (NotFound, Code::NotFound),
+            (NotDirectory, Code::NotADirectory),
+            (IsDirectory, Code::IsADirectory),
+            (AlreadyExists, ext4_server::ALREADY_EXISTS),
+            (NoSpace, NO_SPACE),
+            (NotEmpty, NOT_EMPTY),
+            (TooManyLinks, TOO_MANY_LINKS),
+            (FileTooLarge, ext4_server::FILE_TOO_LARGE),
+            (ReadOnly, Code::ReadOnlyFilesystem),
+            (Corrupted, ext4_server::INPUT_OUTPUT_ERROR),
+        ];
+        for (kind, code) in cases {
+            assert_eq!(error_number(Ext4Error::new(kind)), code);
+        }
+    }
+
+    #[test]
+    fn split_attribute_handles_every_prefix() {
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"user.name"),
+            Some((XattrNamespace::User, &b"name"[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"trusted.key"),
+            Some((XattrNamespace::Trusted, &b"key"[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"security.selinux"),
+            Some((XattrNamespace::Security, &b"selinux"[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"system.posix_acl_access"),
+            Some((XattrNamespace::PosixAclAccess, &b""[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"system.posix_acl_default"),
+            Some((XattrNamespace::PosixAclDefault, &b""[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"system.foo"),
+            Some((XattrNamespace::System, &b"foo"[..]))
+        );
+        assert_eq!(
+            Ext4Volume::<Memory>::split_attribute(b"system.posix_acl_access.extra"),
+            Some((XattrNamespace::System, &b"posix_acl_access.extra"[..]))
+        );
+        assert_eq!(Ext4Volume::<Memory>::split_attribute(b"other.name"), None);
+    }
+
+    fn writable_volume() -> Ext4Volume<Memory> {
+        let disk = Memory::new(BLOCKS, Some(512));
+        format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        mount_writable_with_clock(disk, Stopped(Some(1_765_000_000_123_456_789))).expect("mount")
+    }
+
+    #[test]
+    fn a_writable_volume_serves_file_and_directory_verbs() {
+        let mut volume = writable_volume();
+        assert!(volume.is_writable());
+        let root = volume.root();
+        let statistics = volume.statistics();
+        assert_eq!(statistics.block_size_bytes, u64::from(FORMAT_BLOCK_BYTES));
+        assert!(statistics.total_blocks > 0);
+
+        let directory = volume.create_directory(root, b"dir").expect("mkdir");
+        let file = volume.create_file(directory, b"file").expect("create");
+        assert_eq!(volume.write(file, 0, b"hello"), Ok(5));
+        let mut back = [0u8; 8];
+        assert_eq!(volume.read(file, 0, &mut back), Ok(5));
+        assert_eq!(&back[..5], b"hello");
+        assert_eq!(
+            volume.status(file).map(|s| (s.kind, s.size_bytes)),
+            Ok((NodeKind::RegularFile, 5))
+        );
+        assert_eq!(volume.set_len(file, 3), Ok(()));
+        assert_eq!(volume.status(file).map(|s| s.size_bytes), Ok(3));
+        assert_eq!(volume.sync(), Ok(1));
+
+        let link = volume
+            .create_symbolic_link(directory, b"link", b"file")
+            .expect("symlink");
+        assert_eq!(
+            volume.lookup(directory, b"link"),
+            Ok(Some((link, NodeKind::SymbolicLink)))
+        );
+        let entries = volume.list(directory).expect("list");
+        let names: Vec<Vec<u8>> = entries.into_iter().map(|e| e.name).collect();
+        assert!(names.iter().any(|n| n == b"file"));
+        assert!(names.iter().any(|n| n == b"link"));
+        assert_eq!(volume.lookup(directory, b"missing").expect("lookup"), None);
+        assert_eq!(
+            volume.lookup(directory, b"file"),
+            Ok(Some((file, NodeKind::RegularFile)))
+        );
+    }
+
+    #[test]
+    fn a_writable_volume_serves_attributes_times_and_removals() {
+        let mut volume = writable_volume();
+        let root = volume.root();
+        let directory = volume.create_directory(root, b"dir").expect("mkdir");
+        let file = volume.create_file(directory, b"file").expect("create");
+        let link = volume
+            .create_symbolic_link(directory, b"link", b"file")
+            .expect("symlink");
+
+        assert_eq!(
+            volume.set_extended_attribute(file, b"user.answer", b"42"),
+            Ok(())
+        );
+        assert_eq!(
+            volume.set_extended_attribute(file, b"trusted.key", b"value"),
+            Ok(())
+        );
+        let names = volume.extended_attribute_names(file).expect("names");
+        assert!(names.contains(&b"user.answer".to_vec()));
+        assert!(names.contains(&b"trusted.key".to_vec()));
+        assert_eq!(
+            volume.extended_attribute(file, b"user.answer"),
+            Ok(Some(b"42".to_vec()))
+        );
+        assert_eq!(volume.extended_attribute(file, b"user.missing"), Ok(None));
+        assert_eq!(
+            volume.set_extended_attribute(file, b"bogus.name", b"x"),
+            Err(NOT_SUPPORTED)
+        );
+        assert_eq!(
+            volume.remove_extended_attribute(file, b"user.answer"),
+            Ok(true)
+        );
+        assert_eq!(
+            volume.remove_extended_attribute(file, b"user.answer"),
+            Ok(false)
+        );
+
+        assert_eq!(volume.set_modified(file, Some(42)), Ok(()));
+        assert_eq!(volume.status(file).map(|s| s.modification_seconds), Ok(42));
+        assert_eq!(volume.set_modified(file, None), Ok(()));
+        assert_eq!(
+            volume.status(file).map(|s| s.modification_seconds),
+            Ok(1_765_000_000)
+        );
+
+        assert_eq!(
+            volume.rename(directory, b"file", directory, b"renamed"),
+            Ok(None)
+        );
+        assert_eq!(
+            volume.rename(directory, b"link", directory, b"renamed"),
+            Ok(Some(Removed {
+                node: file,
+                last_link: true
+            }))
+        );
+        assert_eq!(
+            volume.lookup(directory, b"renamed"),
+            Ok(Some((link, NodeKind::SymbolicLink)))
+        );
+        let removed = volume.remove_file(directory, b"renamed").expect("unlink");
+        assert_eq!(removed.node, link);
+        assert_eq!(volume.release(link), Ok(()));
+        assert_eq!(volume.release(file), Ok(()));
+        assert!(volume.remove_directory(directory, b"empty").is_err());
+        let empty = volume.create_directory(directory, b"empty").expect("mkdir");
+        let removed = volume.remove_directory(directory, b"empty").expect("rmdir");
+        assert_eq!(removed.node, empty);
+        assert_eq!(volume.release(empty), Ok(()));
+        assert_eq!(volume.lookup(directory, b"empty"), Ok(None));
+        assert_eq!(volume.create_file(directory, b""), Err(Code::InvalidInput));
+        assert_eq!(
+            volume.status(u64::MAX),
+            Err(ext4_server::INPUT_OUTPUT_ERROR)
+        );
+        assert_eq!(
+            volume.lookup(u64::MAX, b"x"),
+            Err(ext4_server::INPUT_OUTPUT_ERROR)
+        );
+        volume.unmount().expect("unmount");
+    }
+
+    #[test]
+    fn a_read_only_mount_refuses_mutation_and_uses_the_fixed_clock() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        let mut writable = mount_writable(disk.clone()).expect("mount writable");
+        let root = writable.root();
+        let file = writable.create_file(root, b"file").expect("create");
+        writable.unmount().expect("unmount");
+
+        let mut volume = mount(disk).expect("mount read-only");
+        assert!(!volume.is_writable());
+        let root = volume.root();
+        assert_eq!(
+            volume.lookup(root, b"file"),
+            Ok(Some((file, NodeKind::RegularFile)))
+        );
+        assert_eq!(volume.write(file, 0, b"x"), Err(Code::ReadOnlyFilesystem));
+        assert_eq!(volume.sync(), Ok(0));
+        assert_eq!(
+            volume.set_modified(file, None),
+            Err(Code::ReadOnlyFilesystem)
+        );
+    }
+
+    #[test]
+    fn a_bad_sector_size_is_an_io_error_and_an_unknown_size_is_read_only() {
+        #[derive(Clone)]
+        struct Bad {
+            bytes: Rc<RefCell<Vec<u8>>>,
+        }
+        impl BlockDevice for Bad {
+            fn read_block(
+                &mut self,
+                index: u64,
+                out: &mut [u8; BLOCK_BYTES],
+            ) -> Result<(), ErrorNumber> {
+                let at = index as usize * BLOCK_BYTES;
+                out.copy_from_slice(&self.bytes.borrow()[at..at + BLOCK_BYTES]);
+                Ok(())
+            }
+            fn size_bytes(&self) -> u64 {
+                self.bytes.borrow().len() as u64
+            }
+            fn write_block(
+                &mut self,
+                index: u64,
+                data: &[u8; BLOCK_BYTES],
+            ) -> Result<(), ErrorNumber> {
+                let at = index as usize * BLOCK_BYTES;
+                self.bytes.borrow_mut()[at..at + BLOCK_BYTES].copy_from_slice(data);
+                Ok(())
+            }
+            fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+                Err(Code::InputOutputError)
+            }
+        }
+        let bad = Bad {
+            bytes: Rc::new(RefCell::new(vec![0; BLOCKS * BLOCK_BYTES])),
+        };
+        assert_eq!(
+            mount(bad.clone()).err().map(|e| e.kind()),
+            Some(Ext4ErrorKind::Io)
+        );
+        assert_eq!(
+            mount_writable(bad.clone()).err().map(|e| e.kind()),
+            Some(Ext4ErrorKind::Io)
+        );
+        assert_eq!(
+            format(bad, [0; FORMAT_RANDOM_BYTES])
+                .err()
+                .map(|e| e.kind()),
+            Some(Ext4ErrorKind::Io)
+        );
+        let disk = Memory::new(BLOCKS, None);
+        assert_eq!(
+            mount_writable(disk).err().map(|e| e.kind()),
+            Some(Ext4ErrorKind::ReadOnly)
         );
     }
 }

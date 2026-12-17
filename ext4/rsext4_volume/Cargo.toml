@@ -1,16 +1,18 @@
-# Its manifest keeps `rsext4` out of every graph that does not serve ext4. deny.toml's `wrappers` entry names
-# this crate among the few that may take `rsext4`, and the package-boundary rule lets only a package
-# that depends on `ext4` (packages/ext4.package.toml) link it. `script/fmt` reaches it by
-# --manifest-path; the CI job `ext4 read oracle` lints it and runs `ext4_from_tree`, and every graph
-# that links it (the oracle, the ext4 fuzz workspace, the on-target server program) builds it.
-# Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names crates.
+# This adapter is the one place `rsext4` meets `ext4_server`: every graph that serves ext4 through
+# the server links it, and no graph that does not serves ext4 takes `rsext4`.
 [package]
 name = "rsext4_volume"
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/ext4"
 publish = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
 
 [dependencies]
 # The implementation the adapter mounts, adopted as the ext4 server's (record#420, ruled

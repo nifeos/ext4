@@ -10,7 +10,7 @@
 # `mkfs.btrfs` on 256 MiB with its defaults (metadata duplicated, data single), mounted with the
 # defaults. A different kernel or tool version may move these counts; a change re-measures them.
 #
-# Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names files.
+# These names and counts are provisional.
 ext4	power-cut	all	128	128	15	0	0	0	0	0	0	0
 ext4	power-cut	file data	45	45	4	0	0	0	0	0	0	0
 ext4	power-cut	metadata	28	28	0	0	0	0	0	0	0	0

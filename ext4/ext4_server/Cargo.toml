@@ -2,6 +2,7 @@
 name = "ext4_server"
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.88"
 publish = false     # the default; the allowlist lint holds the exception (the publish policy)
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/ext4"

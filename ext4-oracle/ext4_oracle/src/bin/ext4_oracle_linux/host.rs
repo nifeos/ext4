@@ -34,7 +34,7 @@ const REPORT_BYTES: u64 = 4 << 20;
 const BENCH_BYTES: u64 = 8 << 30;
 
 /// The configurations the sweep measures, by the name the guest knows them.
-const CONFIGS: [&str; 3] = ["ext4", "ext4-journal", "btrfs"];
+const CONFIGURATIONS: [&str; 3] = ["ext4", "ext4-journal", "btrfs"];
 
 /// The programs the sweep's guest runs, found on the host's `PATH` (or in `/usr/sbin` and `/sbin`)
 /// and copied with the libraries `ldd` names, at the path the guest calls them by.
@@ -52,7 +52,7 @@ fn find(name: &str) -> PathBuf {
     let path = std::env::var("PATH").unwrap_or_default();
     path.split(':')
         .chain(["/usr/sbin", "/sbin"])
-        .map(|dir| Path::new(dir).join(name))
+        .map(|directory| Path::new(directory).join(name))
         .find(|p| p.is_file())
         .unwrap_or_else(|| panic!("{name} is not installed on the host"))
 }
@@ -128,8 +128,8 @@ impl Guest {
     ) -> Guest {
         let root = work.join("initramfs");
         let _ = fs::remove_dir_all(&root);
-        for dir in ["proc", "sys", "dev", "mnt", "tmp", "etc", "modules"] {
-            fs::create_dir_all(root.join(dir)).unwrap();
+        for directory in ["proc", "sys", "dev", "mnt", "tmp", "etc", "modules"] {
+            fs::create_dir_all(root.join(directory)).unwrap();
         }
         for (from, to) in programs {
             copy_program(&root, &find(from), to);
@@ -160,7 +160,7 @@ impl Guest {
             order.push('\n');
         }
         fs::write(root.join("modules/order"), order).unwrap();
-        let init = "#!/bin/busybox sh\n\
+        let startup_script = "#!/bin/busybox sh\n\
             /bin/busybox mount -t proc proc /proc\n\
             /bin/busybox mount -t sysfs sys /sys\n\
             /bin/busybox mount -t devtmpfs dev /dev\n\
@@ -169,7 +169,7 @@ impl Guest {
             /bin/oracle guest\n\
             echo ORACLE-END\n\
             /bin/busybox poweroff -f\n";
-        fs::write(root.join("init"), init).unwrap();
+        fs::write(root.join("init"), startup_script).unwrap();
         let mut permissions = fs::metadata(root.join("init")).unwrap().permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
         fs::set_permissions(root.join("init"), permissions).unwrap();
@@ -207,7 +207,12 @@ impl Guest {
         let mut all = disks[..2].to_vec();
         all.extend(raw_disk(report, "report", "cache=unsafe"));
         all.extend(disks[2..].iter().cloned());
-        let bounded = concat!(env!("CARGO_MANIFEST_DIR"), "/../../helpers/qemu-bounded.sh");
+        let bounded = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../",
+            "helpers",
+            "/qemu-bounded.sh"
+        );
         let mut command = Command::new("sh");
         command
             .arg(bounded)
@@ -286,7 +291,7 @@ pub(super) struct Log {
 
 /// Read a `dm-log-writes` log as `blklogwrites` writes it: a super sector (magic, version, entry
 /// count, sector size), then per entry a header sector (sector, sectors, flags, data length) and
-/// its data. A write is split into blocks; a FUA write counts as a write and then a flush.
+/// its data. A write is split into blocks; a force unit access (FUA) write counts as a write and then a flush.
 pub(super) fn parse_log(path: &Path) -> Log {
     const MAGIC: u64 = 0x006a_7366_7773_6872;
     const FLUSH: u64 = 1;
@@ -402,14 +407,20 @@ fn btrfs_data_ranges(image: &Path) -> Vec<(u64, u64)> {
 
 /// Classify every write: the journal or tree log, file data (its bytes are a block of some file in
 /// some state the model allows, or it lies in a btrfs data chunk), or metadata.
-fn classify(config: &str, log: &Log, pristine: &Path, last: &Path, model: &Model) -> Vec<Lost> {
+fn classify(
+    configuration: &str,
+    log: &Log,
+    pristine: &Path,
+    last: &Path,
+    model: &Model,
+) -> Vec<Lost> {
     let data = model.data_blocks();
-    let journal = if config == "btrfs" {
+    let journal = if configuration == "btrfs" {
         HashSet::new()
     } else {
         ext4_journal_blocks(pristine)
     };
-    let ranges = if config == "btrfs" {
+    let ranges = if configuration == "btrfs" {
         btrfs_data_ranges(last)
     } else {
         Vec::new()
@@ -425,7 +436,7 @@ fn classify(config: &str, log: &Log, pristine: &Path, last: &Path, model: &Model
             || ranges.iter().any(|(a, b)| (*a..*b).contains(&byte))
         {
             Lost::Data
-        } else if config == "btrfs" {
+        } else if configuration == "btrfs" {
             // A tree node's header is in its first block: the latest write to it, up to this one.
             let head = (byte & !(NODE - 1)) / BLOCK as u64;
             let owner = log.writes[..=i]
@@ -550,7 +561,7 @@ struct Point {
 /// Judge every point in its own guest, `jobs` at a time.
 fn judge_all(
     guest: &Guest,
-    config: &str,
+    configuration: &str,
     pristine: &[u8],
     log: &Log,
     points: &[Point],
@@ -562,15 +573,15 @@ fn judge_all(
     std::thread::scope(|scope| {
         for worker in 0..jobs {
             let (next, verdicts) = (&next, &verdicts);
-            let path = work.join(format!("{config}-judge-{worker}.img"));
-            let report = work.join(format!("{config}-judge-{worker}.report"));
+            let path = work.join(format!("{configuration}-judge-{worker}.img"));
+            let report = work.join(format!("{configuration}-judge-{worker}.report"));
             scope.spawn(move || {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(point) = points.get(i) else { break };
                     write_sparse(&path, &damaged_image(pristine, &log.writes, point.damage));
                     let lines = guest.boot(
-                        &format!("judge,{config}"),
+                        &format!("judge,{configuration}"),
                         &raw_disk(&path, "d0", "cache=unsafe"),
                         &report,
                         1,
@@ -612,9 +623,9 @@ impl Tally {
         self.refused_mount + self.refused_read + self.refused_check
     }
 
-    fn line(&self, config: &str, sweep: &str, lost: &str) -> String {
+    fn line(&self, configuration: &str, sweep: &str, lost: &str) -> String {
         format!(
-            "{config}\t{sweep}\t{lost}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{configuration}\t{sweep}\t{lost}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             self.points,
             self.real,
             self.in_place,
@@ -640,16 +651,16 @@ struct Recording {
 
 /// Make the pristine volume in one guest, then run the workload on a copy behind `blklogwrites`
 /// in another, and hold the log to the recorded image.
-fn record(guest: &Guest, config: &str, work: &Path) -> Recording {
-    let bytes = if config == "btrfs" {
+fn record(guest: &Guest, configuration: &str, work: &Path) -> Recording {
+    let bytes = if configuration == "btrfs" {
         BTRFS_BYTES
     } else {
         EXT4_BYTES
     };
-    let pristine_path = work.join(format!("{config}-pristine.img"));
+    let pristine_path = work.join(format!("{configuration}-pristine.img"));
     sparse_file(&pristine_path, bytes);
     let lines = guest.boot(
-        &format!("make,{config}"),
+        &format!("make,{configuration}"),
         &raw_disk(&pristine_path, "d0", "cache=writeback"),
         &work.join("make.report"),
         2,
@@ -658,14 +669,14 @@ fn record(guest: &Guest, config: &str, work: &Path) -> Recording {
     );
     assert!(
         lines.iter().any(|l| l == "MADE"),
-        "make {config}: {lines:?}"
+        "make {configuration}: {lines:?}"
     );
-    let recorded = work.join(format!("{config}-recorded.img"));
-    let log_path = work.join(format!("{config}.log"));
+    let recorded = work.join(format!("{configuration}-recorded.img"));
+    let log_path = work.join(format!("{configuration}.log"));
     fs::copy(&pristine_path, &recorded).unwrap();
     sparse_file(&log_path, 0);
     let lines = guest.boot(
-        &format!("workload,{config}"),
+        &format!("workload,{configuration}"),
         &logged_disk(&recorded, &log_path),
         &work.join("workload.report"),
         2,
@@ -674,7 +685,7 @@ fn record(guest: &Guest, config: &str, work: &Path) -> Recording {
     );
     assert!(
         lines.iter().any(|l| l == "WORKLOAD"),
-        "workload {config}: {lines:?}"
+        "workload {configuration}: {lines:?}"
     );
     let pristine = fs::read(&pristine_path).unwrap();
     let log = parse_log(&log_path);
@@ -683,7 +694,7 @@ fn record(guest: &Guest, config: &str, work: &Path) -> Recording {
     let replayed = damaged_image(&pristine, &log.writes, Damage::Cut { landed });
     assert!(
         replayed == fs::read(&recorded).unwrap(),
-        "{config}: replaying the log does not rebuild the recorded image"
+        "{configuration}: replaying the log does not rebuild the recorded image"
     );
     Recording {
         pristine,
@@ -765,12 +776,17 @@ impl Tally {
 
 /// Record and sweep one configuration; return its table lines, and print a detail line per point
 /// that is not real to standard error.
-fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<String> {
-    let recording = record(guest, config, work);
+fn sweep_configuration(
+    guest: &Guest,
+    configuration: &str,
+    work: &Path,
+    jobs: usize,
+) -> Vec<String> {
+    let recording = record(guest, configuration, work);
     let log = &recording.log;
     let model = model();
     let lost = classify(
-        config,
+        configuration,
         log,
         &recording.pristine_path,
         &recording.recorded,
@@ -778,14 +794,22 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
     );
     let n = log.writes.len();
     eprintln!(
-        "ext4_oracle_linux: {config}: {n} writes ({} file data, {} metadata, {} journal), {} flushes",
+        "ext4_oracle_linux: {configuration}: {n} writes ({} file data, {} metadata, {} journal), {} flushes",
         lost.iter().filter(|l| **l == Lost::Data).count(),
         lost.iter().filter(|l| **l == Lost::Metadata).count(),
         lost.iter().filter(|l| **l == Lost::Journal).count(),
         log.flushes.len()
     );
     let points = points(n);
-    let verdicts = judge_all(guest, config, &recording.pristine, log, &points, work, jobs);
+    let verdicts = judge_all(
+        guest,
+        configuration,
+        &recording.pristine,
+        log,
+        &points,
+        work,
+        jobs,
+    );
     let mut out = Vec::new();
     for sweep in ["power-cut", "lying"] {
         let mut by: std::collections::BTreeMap<Lost, Tally> = Default::default();
@@ -799,7 +823,7 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
             all.add(verdict, &model);
             if let Some(detail) = by.entry(class).or_default().add(verdict, &model) {
                 eprintln!(
-                    "{config}\t{sweep}\t{}\twrite {} block {}\t{}\t{detail}",
+                    "{configuration}\t{sweep}\t{}\twrite {} block {}\t{}\t{detail}",
                     point.label,
                     point.index,
                     log.writes[point.index - 1].block,
@@ -807,9 +831,9 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
                 );
             }
         }
-        out.push(all.line(config, sweep, "all"));
+        out.push(all.line(configuration, sweep, "all"));
         for (class, t) in by {
-            out.push(t.line(config, sweep, class.name()));
+            out.push(t.line(configuration, sweep, class.name()));
         }
     }
     out
@@ -821,10 +845,10 @@ pub(super) fn sweep(guest: &Guest, work: &Path, expected: Option<&Path>) {
         .map_or(4, |n| n.get() / 2)
         .clamp(1, 16);
     let mut lines = vec![
-        "# config\tsweep\tlost\tpoints\treal\tof real, in place\trefused\tat mount\tat read\tby check\tof which read wrong\twrong\tno verdict".to_string(),
+        "# configuration\tsweep\tlost\tpoints\treal\tof real, in place\trefused\tat mount\tat read\tby check\tof which read wrong\twrong\tno verdict".to_string(),
     ];
-    for config in CONFIGS {
-        lines.extend(sweep_config(guest, config, work, jobs));
+    for configuration in CONFIGURATIONS {
+        lines.extend(sweep_configuration(guest, configuration, work, jobs));
     }
     for line in &lines {
         println!("{line}");
@@ -857,7 +881,7 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
     let mut results: std::collections::BTreeMap<(String, String), Vec<f64>> = Default::default();
     for run in 1..=runs {
         for test in ["small-files", "sequential", "random", "untar"] {
-            for config in ["ext4", "btrfs"] {
+            for configuration in ["ext4", "btrfs"] {
                 sparse_file(&disk, BENCH_BYTES);
                 let mut disks = raw_disk(&disk, "d0", "cache=none,aio=native");
                 disks.extend(vec![
@@ -868,7 +892,7 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
                     "-device virtio-blk-pci,drive=d1".to_string(),
                 ]);
                 let lines = guest.boot(
-                    &format!("bench,{config},{test}"),
+                    &format!("bench,{configuration},{test}"),
                     &disks,
                     &work.join("bench.report"),
                     4,
@@ -877,7 +901,7 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
                 );
                 assert!(
                     lines.iter().any(|l| l == "BENCHED"),
-                    "bench {config} {test}: {lines:?}"
+                    "bench {configuration} {test}: {lines:?}"
                 );
                 for line in lines.iter().filter_map(|l| l.strip_prefix("BENCH ")) {
                     let w: Vec<&str> = line.split(' ').collect();
@@ -889,9 +913,9 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
                     } else {
                         units / seconds
                     };
-                    println!("run {run}\t{config}\t{}\t{value:.2}", w[0]);
+                    println!("run {run}\t{configuration}\t{}\t{value:.2}", w[0]);
                     results
-                        .entry((w[0].to_string(), config.to_string()))
+                        .entry((w[0].to_string(), configuration.to_string()))
                         .or_default()
                         .push(value);
                 }
@@ -900,7 +924,7 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
     }
     let _ = fs::remove_file(&disk);
     println!("# metric\tconfig\tmedian\tmin\tmax\truns");
-    for ((metric, config), mut v) in results {
+    for ((metric, configuration), mut v) in results {
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let median = if v.len() % 2 == 1 {
             v[v.len() / 2]
@@ -908,7 +932,7 @@ pub(super) fn bench(guest: &Guest, work: &Path, tree: &Path, runs: usize) {
             (v[v.len() / 2 - 1] + v[v.len() / 2]) / 2.0
         };
         println!(
-            "{metric}\t{config}\t{median:.2}\t{:.2}\t{:.2}\t{}",
+            "{metric}\t{configuration}\t{median:.2}\t{:.2}\t{:.2}\t{}",
             v[0],
             v[v.len() - 1],
             v.len()

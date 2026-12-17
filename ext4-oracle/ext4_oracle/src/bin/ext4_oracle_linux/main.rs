@@ -4,7 +4,7 @@
 //!
 //! The same program is the host and the guest. On the host it builds an initramfs holding itself,
 //! boots a Linux kernel under QEMU and KVM once per step (each boot bounded by
-//! `helpers/qemu-bounded.sh`), and judges what the guest reports. In the guest it does the one
+//! a bounded wrapper), and judges what the guest reports. In the guest it does the one
 //! step the kernel command line names. Per configuration:
 //!
 //! 1. One guest makes the pristine volume, with `motd` and `scratch` as `ext4_oracle_crash` has.
@@ -29,7 +29,7 @@
 //! GitHub-hosted Ubuntu runner can install. CI runs neither the sweep (about 2,700 boots) nor the
 //! benchmark.
 //!
-//! `read` mounts each image of an ext4 read-oracle corpus read-only and writes its manifest, for
+//! `read` mounts each image of an ext4 read-test corpus read-only and writes its manifest, for
 //! `kernel_compare.py` to hold to `debugfs` (see `read`). CI runs it where heavy gates run.
 //!
 //! `maturity` runs the maturity sweeps of `rsext4` against Linux ext4 (see `maturity`).
