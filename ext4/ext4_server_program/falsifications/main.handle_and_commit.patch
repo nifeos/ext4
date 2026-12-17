@@ -12,7 +12,7 @@ recovering server finds the volume's initial value in `cut`.
 Expected to fail: `std_tests::assert_a_kill_mid_transaction_recovers`'s "after a kill
 mid-transaction the file held 65 bytes that were neither payload whole", 65 being the length of
 `crash::INITIAL`. The test needs the ext4 crash boot, so replay it with
-the ext4 crash boot in nife (`cargo xtask ext4-crash <arch>`), not a filtered `cargo xtask test`, under which it skips. Confirmed
+the ext4 crash boot (`cargo xtask ext4-crash <arch>`), not a filtered `cargo xtask test`, under which it skips. Confirmed
 red on 2026-12-14 (UTC) on aarch64, riscv64 and x86_64.
 
 diff --git a/tools/ext4_server_program/src/main.rs b/tools/ext4_server_program/src/main.rs
