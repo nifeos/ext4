@@ -1,5 +1,5 @@
 //! Print the manifest of an ext4 image as `rsext4` reads it: the side under test of the ext4 read
-//! oracle.
+//! test harness.
 //!
 //! Usage: `ext4_oracle <image> <sector-size>`
 //!
@@ -12,8 +12,6 @@
 //!
 //! It computes CRC32C on the path `ext4_oracle_manifest::crc32c_path::select` takes, and
 //! `EXT4_ORACLE_CRC32C` can require one.
-//!
-//! See nifeos/record:design/roadmap/0190-ext4-read-write/read-oracle.md.
 //!
 //! Name: provisional. calef names files.
 use std::fs::File;
@@ -125,10 +123,10 @@ fn mount_from_arguments() -> Fs {
 fn walk(fs: &mut Fs) -> Vec<String> {
     let mut lines = Vec::new();
     let mut stack = vec![(b"".to_vec(), fs.root_inode())];
-    while let Some((prefix, dir)) = stack.pop() {
+    while let Some((prefix, directory)) = stack.pop() {
         let mut cursor = DirectoryCursor::Start;
         loop {
-            let entries = match fs.read_directory(dir, cursor, 256) {
+            let entries = match fs.read_directory(directory, cursor, 256) {
                 Ok(e) => e,
                 Err(e) => {
                     lines.push(format!(
@@ -208,7 +206,7 @@ fn time_of(time: Ext4Timestamp) -> String {
     }
 }
 
-/// A file's length and FNV-1a-64, a symbolic link's target in hex, or `-` for anything else.
+/// A file's length and Fowler-Noll-Vo (FNV) 1a-64, a symbolic link's target in hex, or `-` for anything else.
 fn content_of(fs: &mut Fs, number: InodeNumber, info: &InodeInfo) -> String {
     let is_link = matches!(info.file_type(), DirectoryEntryType::Symlink);
     if !is_link && !matches!(info.file_type(), DirectoryEntryType::RegularFile) {

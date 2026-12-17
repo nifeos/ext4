@@ -1,5 +1,5 @@
 //! Apply a sequence of operations to an ext4 image as a client of `ext4_server` makes them: the
-//! server path of the ext4 write oracle.
+//! server path of the ext4 write test harness.
 //!
 //! Usage: `ext4_oracle_server_write <image> <sector-size> < operations`
 //!
@@ -22,9 +22,7 @@
 //! It computes CRC32C on the path `ext4_oracle_manifest::crc32c_path::select` takes, and
 //! `EXT4_ORACLE_CRC32C` can require one.
 //!
-//! See nifeos/record:design/roadmap/0190-ext4-read-write/write-oracle.md.
-//!
-//! Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle. calef names
+//! Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write. calef names
 //! files.
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Write};
@@ -40,7 +38,7 @@ use moho_abi::{block, file_system};
 /// The image file as a block device of `logical_block_size_bytes`-byte sectors.
 struct FileBlocks {
     file: File,
-    size: u64,
+    size_bytes: u64,
     logical_block_size_bytes: u32,
     flushes: u64,
 }
@@ -52,10 +50,10 @@ impl BlockDevice for FileBlocks {
         out: &mut [u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         let at = index * block::BLOCK_BYTES as u64;
-        if at >= self.size {
+        if at >= self.size_bytes {
             return Err(ext4_server::INPUT_OUTPUT_ERROR);
         }
-        let take = (self.size - at).min(block::BLOCK_BYTES as u64) as usize;
+        let take = (self.size_bytes - at).min(block::BLOCK_BYTES as u64) as usize;
         out[take..].fill(0);
         self.file
             .read_exact_at(&mut out[..take], at)
@@ -63,7 +61,7 @@ impl BlockDevice for FileBlocks {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.size
+        self.size_bytes
     }
 
     fn write_block(
@@ -72,10 +70,10 @@ impl BlockDevice for FileBlocks {
         data: &[u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         let at = index * block::BLOCK_BYTES as u64;
-        if at >= self.size {
+        if at >= self.size_bytes {
             return Err(ext4_server::INPUT_OUTPUT_ERROR);
         }
-        let take = (self.size - at).min(block::BLOCK_BYTES as u64) as usize;
+        let take = (self.size_bytes - at).min(block::BLOCK_BYTES as u64) as usize;
         self.file
             .write_all_at(&data[..take], at)
             .map_err(|_| ext4_server::INPUT_OUTPUT_ERROR)
@@ -125,13 +123,13 @@ impl Client {
     /// Send one request; an errno when the first reply word is negative.
     fn call(
         &mut self,
-        op: file_system::Operation,
+        operation: file_system::Operation,
         handle: u64,
         len: usize,
         w1: u64,
     ) -> Result<u64, ErrorNumber> {
-        let w0 =
-            file_system::request(op, handle, len as u64).expect("a request the contract packs");
+        let w0 = file_system::request(operation, handle, len as u64)
+            .expect("a request the contract packs");
         let (r0, _) = self.server.handle(0, 0, w0, w1, &mut self.window);
         if r0 < 0 {
             Err(match Code::from_word(r0) {
@@ -145,13 +143,13 @@ impl Client {
 
     fn named(
         &mut self,
-        op: file_system::Operation,
+        operation: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
     ) -> Result<u64, ErrorNumber> {
         self.window[..name.len()].copy_from_slice(name);
-        self.call(op, handle, name.len(), w1)
+        self.call(operation, handle, name.len(), w1)
     }
 
     fn close(&mut self, handle: u64) -> Result<(), ErrorNumber> {
@@ -348,13 +346,13 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
             renamed?;
         }
         "unlink" | "rmdir" => {
-            let op = if words[0] == "unlink" {
+            let operation = if words[0] == "unlink" {
                 file_system::Operation::UNLINK
             } else {
                 file_system::Operation::RMDIR
             };
             c.in_parent(word(&words, 1)?, |c, parent, name| {
-                c.named(op, parent, name, 0)
+                c.named(operation, parent, name, 0)
             })?;
         }
         "fill" => fill(c, &words)?,
@@ -411,7 +409,7 @@ fn main() {
     let size = file.metadata().expect("the image has a length").len();
     let blocks = FileBlocks {
         file,
-        size,
+        size_bytes: size,
         logical_block_size_bytes,
         flushes: 0,
     };

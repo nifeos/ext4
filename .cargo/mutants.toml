@@ -1,0 +1,13 @@
+# cargo-mutants configuration, read from the workspace root.
+#
+# The ext4_server_program binaries build only for the bare-metal targets, and the ext4_oracle
+# binaries and guest sweeps are tools the Python corpus scripts and Linux QEMU sweeps drive.
+# `cargo test` exercises the libraries and the pure model tests, not these tool targets, so a
+# mutant in them cannot fail a host test. They stay out of cargo-mutants, as they sit outside the
+# coverage floor those crates lower in ci.yml.
+exclude_globs = [
+    "ext4/ext4_server_program/src/main.rs",
+    "ext4/ext4_server_program/src/bin/**",
+    "ext4-oracle/ext4_oracle/src/bin/**",
+    "ext4-oracle/ext4_oracle/src/main.rs",
+]

@@ -1,5 +1,5 @@
 //! Apply a sequence of operations to an ext4 image through `rsext4`: the side under test of the
-//! ext4 write oracle.
+//! ext4 write test harness.
 //!
 //! Usage: `ext4_oracle_write <image> <sector-size> < operations`
 //!
@@ -8,7 +8,7 @@
 //! absolute; `write_compare.py` documents the language and holds the model each sequence must
 //! produce. After the last operation the volume is unmounted and the program prints `APPLIED` and
 //! the number of operations. When an operation fails it stops there: it prints `APPLY-ERROR`, the
-//! operation's index from 0 and the crate's error, still unmounts, and exits 3, so the oracle can
+//! operation's index from 0 and the crate's error, still unmounts, and exits 3, so the test harness can
 //! judge what a failed operation left behind. A mount the crate refuses prints `MOUNT-ERROR` and
 //! exits 2; an unmount that fails prints `UNMOUNT-ERROR` and exits 4.
 //!
@@ -17,8 +17,6 @@
 //!
 //! It computes CRC32C on the path `ext4_oracle_manifest::crc32c_path::select` takes, and
 //! `EXT4_ORACLE_CRC32C` can require one.
-//!
-//! See nifeos/record:design/roadmap/0190-ext4-read-write/write-oracle.md.
 //!
 //! Name: provisional. calef names files.
 use std::fs::{File, OpenOptions};
@@ -144,7 +142,7 @@ fn word<'a>(words: &[&'a str], index: usize) -> Ext4Result<&'a str> {
         .ok_or_else(|| Ext4Error::invalid_input().with_operation("oracle:missing_word"))
 }
 
-/// Remove one name, and reclaim the inode when that was its last link, as a VFS does once it
+/// Remove one name, and reclaim the inode when that was its last link, as a virtual file system (VFS) does once it
 /// holds no reference.
 fn unlink(fs: &mut Fs, path: &str, directory: bool) -> Ext4Result<()> {
     let (parent, name) = split(fs, path)?;

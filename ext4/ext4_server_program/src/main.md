@@ -29,9 +29,9 @@ injector** (`inject`). Every boot but a test's passes `0`.
 
 # BUGS
 
-- A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
-  server commits its journal) sets the end state, a commit about every 5 seconds, and lists
-  what must be true before the program stops committing per reply.
+- A commit and its flushes for every mutating request cost write speed. The commit-timing rule
+  for the ext4 server sets the end state, a commit about every 5 seconds, and lists what must be
+  true before the program stops committing per reply.
 - `rsext4` writes its journal a block at a time: eight `CALL`s a create, where one would do.
 - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
   between commits, so a reader of the partition while it is mounted finds a journal to replay.

@@ -20,7 +20,8 @@ use rsext4::*;
 
 use super::super::guest::report;
 use super::work::{
-    BLOCK, FILL_BLOCKS, Fill, Op, State, block_bytes, decode, format_file, groups, total_user_bytes,
+    BLOCK, FILL_BLOCKS, Fill, Operation, State, block_bytes, decode, format_file, groups,
+    total_user_bytes,
 };
 
 const DEVICE: &str = "/dev/vda";
@@ -141,21 +142,21 @@ fn payload(tag: u32, block: u64, count: u64) -> Vec<u8> {
 
 /// One driver's operations on a mounted volume.
 trait Volume {
-    /// Run `op`; a full device is `Err(true)`, any other failure a panic.
-    fn run(&mut self, op: &Op) -> Result<(), bool>;
+    /// Run `operation`; a full device is `Err(true)`, any other failure a panic.
+    fn run(&mut self, operation: &Operation) -> Result<(), bool>;
 }
 
 /// Linux, through system calls on the mounted volume.
 struct Kernel;
 
 impl Volume for Kernel {
-    fn run(&mut self, op: &Op) -> Result<(), bool> {
+    fn run(&mut self, operation: &Operation) -> Result<(), bool> {
         let full = |e: std::io::Error| {
-            assert_eq!(e.raw_os_error(), Some(ENOSPC), "{op:?}: {e}");
+            assert_eq!(e.raw_os_error(), Some(ENOSPC), "{operation:?}: {e}");
             true
         };
-        match op {
-            Op::Create { name } => {
+        match operation {
+            Operation::Create { name } => {
                 OpenOptions::new()
                     .write(true)
                     .create_new(true)
@@ -163,7 +164,7 @@ impl Volume for Kernel {
                     .open(at(name))
                     .map_err(full)?;
             }
-            Op::Write {
+            Operation::Write {
                 name,
                 block,
                 count,
@@ -173,14 +174,14 @@ impl Volume for Kernel {
                 file.write_all_at(&payload(*tag, *block, *count), block * BLOCK)
                     .map_err(full)?;
             }
-            Op::Truncate { name, blocks } => {
+            Operation::Truncate { name, blocks } => {
                 let file = OpenOptions::new().write(true).open(at(name)).unwrap();
                 file.set_len(blocks * BLOCK).map_err(full)?;
             }
-            Op::Rename { from, to } => fs::rename(at(from), at(to)).map_err(full)?,
-            Op::Unlink { name } => fs::remove_file(at(name)).map_err(full)?,
-            Op::Fsync { name } => File::open(at(name)).unwrap().sync_all().map_err(full)?,
-            Op::Sync => sync_all(),
+            Operation::Rename { from, to } => fs::rename(at(from), at(to)).map_err(full)?,
+            Operation::Unlink { name } => fs::remove_file(at(name)).map_err(full)?,
+            Operation::Fsync { name } => File::open(at(name)).unwrap().sync_all().map_err(full)?,
+            Operation::Sync => sync_all(),
         }
         Ok(())
     }
@@ -197,7 +198,7 @@ struct Direct {
 /// A buffer aligned to 4,096 bytes, as `O_DIRECT` needs.
 struct Aligned {
     pointer: *mut u8,
-    length: usize,
+    length_bytes: usize,
 }
 
 impl Aligned {
@@ -206,17 +207,17 @@ impl Aligned {
     }
 
     fn get(&mut self, length: usize) -> &mut [u8] {
-        if length > self.length {
-            if self.length > 0 {
+        if length > self.length_bytes {
+            if self.length_bytes > 0 {
                 // SAFETY: allocated by `alloc` below with this same layout.
-                unsafe { std::alloc::dealloc(self.pointer, Self::layout(self.length)) };
+                unsafe { std::alloc::dealloc(self.pointer, Self::layout(self.length_bytes)) };
             }
             // SAFETY: the layout has a non-zero size, since every request is whole sectors.
             self.pointer = unsafe { std::alloc::alloc(Self::layout(length)) };
             assert!(!self.pointer.is_null(), "the allocation");
-            self.length = length;
+            self.length_bytes = length;
         }
-        // SAFETY: `pointer` holds `self.length >= length` bytes, owned by `self` and borrowed
+        // SAFETY: `pointer` holds `self.length_bytes >= length` bytes, owned by `self` and borrowed
         // mutably with it.
         unsafe { std::slice::from_raw_parts_mut(self.pointer, length) }
     }
@@ -224,9 +225,9 @@ impl Aligned {
 
 impl Drop for Aligned {
     fn drop(&mut self) {
-        if self.length > 0 {
+        if self.length_bytes > 0 {
             // SAFETY: allocated by `get` with this same layout.
-            unsafe { std::alloc::dealloc(self.pointer, Self::layout(self.length)) };
+            unsafe { std::alloc::dealloc(self.pointer, Self::layout(self.length_bytes)) };
         }
     }
 }
@@ -250,7 +251,7 @@ impl Direct {
             blocks: length / BLOCK,
             buffer: Aligned {
                 pointer: std::ptr::null_mut(),
-                length: 0,
+                length_bytes: 0,
             },
         }
     }
@@ -325,14 +326,17 @@ impl Library {
 }
 
 impl Volume for Library {
-    fn run(&mut self, op: &Op) -> Result<(), bool> {
+    fn run(&mut self, operation: &Operation) -> Result<(), bool> {
         let root = self.fs.root_inode();
         let full = |e: rsext4::error::Ext4Error| {
-            assert!(e.kind() == Ext4ErrorKind::NoSpace, "rsext4 {op:?}: {e:?}");
+            assert!(
+                e.kind() == Ext4ErrorKind::NoSpace,
+                "rsext4 {operation:?}: {e:?}"
+            );
             true
         };
-        match op {
-            Op::Create { name } => {
+        match operation {
+            Operation::Create { name } => {
                 self.fs
                     .create_regular_file(
                         CONTEXT,
@@ -342,7 +346,7 @@ impl Volume for Library {
                     )
                     .map_err(full)?;
             }
-            Op::Write {
+            Operation::Write {
                 name,
                 block,
                 count,
@@ -360,11 +364,11 @@ impl Volume for Library {
                     b += n;
                 }
             }
-            Op::Truncate { name, blocks } => {
+            Operation::Truncate { name, blocks } => {
                 let h = self.inode(name);
                 self.fs.truncate_inode(h, blocks * BLOCK).map_err(full)?;
             }
-            Op::Rename { from, to } => {
+            Operation::Rename { from, to } => {
                 let outcome = self
                     .fs
                     .rename(
@@ -379,7 +383,7 @@ impl Volume for Library {
                     self.fs.reap_unlinked_inode(replaced.inode).map_err(full)?;
                 }
             }
-            Op::Unlink { name } => {
+            Operation::Unlink { name } => {
                 let outcome = self
                     .fs
                     .unlink(root, FileName::new(name.as_bytes()).unwrap())
@@ -388,18 +392,18 @@ impl Volume for Library {
                     self.fs.reap_unlinked_inode(outcome.inode).map_err(full)?;
                 }
             }
-            Op::Fsync { .. } | Op::Sync => self.fs.sync().map_err(full)?,
+            Operation::Fsync { .. } | Operation::Sync => self.fs.sync().map_err(full)?,
         }
         Ok(())
     }
 }
 
-/// Run `ops` on `volume`; a full device panics, since only the fill phase expects one.
-fn run_all(volume: &mut dyn Volume, ops: &[Op]) {
-    for op in ops {
+/// Run `operations` on `volume`; a full device panics, since only the fill phase expects one.
+fn run_all(volume: &mut dyn Volume, operations: &[Operation]) {
+    for operation in operations {
         volume
-            .run(op)
-            .unwrap_or_else(|_| panic!("{op:?}: the device is full"));
+            .run(operation)
+            .unwrap_or_else(|_| panic!("{operation:?}: the device is full"));
     }
 }
 
@@ -409,39 +413,42 @@ fn fill(volume: &mut dyn Volume) -> Fill {
     let mut whole = 0;
     loop {
         let name = format!("g0-f{whole:03}");
-        if volume.run(&Op::Create { name: name.clone() }).is_err() {
+        if volume
+            .run(&Operation::Create { name: name.clone() })
+            .is_err()
+        {
             return Fill { whole, last: None };
         }
         for b in 0..FILL_BLOCKS {
-            let op = Op::Write {
+            let operation = Operation::Write {
                 name: name.clone(),
                 block: b,
                 count: 1,
                 tag: (1 << 20) + whole as u32 + 1,
             };
-            if volume.run(&op).is_err() {
-                run_all(volume, &[Op::Fsync { name }]);
+            if volume.run(&operation).is_err() {
+                run_all(volume, &[Operation::Fsync { name }]);
                 return Fill {
                     whole,
                     last: Some(b),
                 };
             }
         }
-        run_all(volume, &[Op::Fsync { name }]);
+        run_all(volume, &[Operation::Fsync { name }]);
         whole += 1;
     }
 }
 
-/// The ops of the groups as one sequence for a single-threaded driver: each group's next step
+/// The operations of the groups as one sequence for a single-threaded driver: each group's next step
 /// (its operations up to and including the next fsync or sync) in turn.
-fn interleaved(groups: &[Vec<Op>]) -> Vec<Op> {
-    let mut steps: Vec<Vec<Vec<Op>>> = groups
+fn interleaved(groups: &[Vec<Operation>]) -> Vec<Operation> {
+    let mut steps: Vec<Vec<Vec<Operation>>> = groups
         .iter()
         .map(|g| {
             let mut out = vec![vec![]];
-            for op in g {
-                out.last_mut().unwrap().push(op.clone());
-                if matches!(op, Op::Fsync { .. } | Op::Sync) {
+            for operation in g {
+                out.last_mut().unwrap().push(operation.clone());
+                if matches!(operation, Operation::Fsync { .. } | Operation::Sync) {
                     out.push(vec![]);
                 }
             }
@@ -526,7 +533,7 @@ fn read_file(path: &Path) -> std::io::Result<super::work::File> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
     let mut out = super::work::File {
-        size,
+        size_bytes: size,
         blocks: Default::default(),
     };
     let fd = file.as_raw_fd();
@@ -647,8 +654,8 @@ fn dense(driver: Driver) {
     let written = device_size_bytes();
     let start = Instant::now();
     let name = "g0-dense".to_string();
-    let create = Op::Create { name: name.clone() };
-    let write = |b: u64| Op::Write {
+    let create = Operation::Create { name: name.clone() };
+    let write = |b: u64| Operation::Write {
         name: name.clone(),
         block: b,
         count: 256,
@@ -661,7 +668,7 @@ fn dense(driver: Driver) {
             for b in (0..BLOCKS).step_by(256) {
                 run_all(&mut library, &[write(b)]);
             }
-            run_all(&mut library, &[Op::Sync]);
+            run_all(&mut library, &[Operation::Sync]);
             library
                 .fs
                 .unmount()
@@ -699,7 +706,7 @@ fn dense(driver: Driver) {
         .unwrap();
     report(&format!(
         "DENSE {write_seconds} {device} {read_seconds} {wrong} {} {}",
-        f.size,
+        f.size_bytes,
         check.status.code().unwrap_or(-1)
     ));
     std::io::stdout().flush().unwrap();

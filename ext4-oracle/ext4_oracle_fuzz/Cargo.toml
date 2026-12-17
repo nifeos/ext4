@@ -20,6 +20,11 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/ext4"
 publish = false
 
+[package.metadata.cargo-machete]
+# The package `ext4_oracle` builds the library `ext4_oracle_manifest`, the name the fuzz targets
+# import; cargo-machete matches the package name only.
+ignored = ["ext4_oracle"]
+
 [package.metadata]
 cargo-fuzz = true
 

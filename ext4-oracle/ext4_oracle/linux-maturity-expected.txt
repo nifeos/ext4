@@ -15,7 +15,7 @@
 # rerun may move a few Linux counts by one or two points; a different kernel or tool version may
 # move more, and a change re-measures them.
 #
-# Name: provisional, minted 2026-11-29 (UTC) by lane/997-ext4-maturity. calef names files.
+# These names and counts are provisional.
 # driver	workload	fault	lost	points	real	of real, in place	refused	at mount	at read	by check	of which read wrong	wrong	no verdict
 ext4	delalloc	power-cut	all	189	189	1	0	0	0	0	0	0	0
 ext4	delalloc	power-cut	file data	88	88	1	0	0	0	0	0	0	0

@@ -1,4 +1,4 @@
-//! The workload of milestone 37 (RedoxFS crash consistency), as `ext4_oracle_crash` runs it through
+//! The `RedoxFS` crash-consistency workload, as `ext4_oracle_crash` runs it through
 //! `rsext4`, written once as data: the guest runs these operations through Linux system calls and
 //! the host derives from the same list every state a crash may leave.
 //!
@@ -40,11 +40,14 @@ pub(super) fn tagged(tag: u8, length: usize) -> Vec<u8> {
 }
 
 /// One operation of the workload. Each is followed by a `sync`.
-pub(super) enum Op {
+pub(super) enum Operation {
     /// Write `data` at offset 0 of the file `name`.
     Write { name: &'static str, data: Vec<u8> },
     /// Truncate the file `name` to `length` bytes.
-    Truncate { name: &'static str, length: usize },
+    Truncate {
+        name: &'static str,
+        length_bytes: usize,
+    },
     /// Create the empty regular file `name`, mode 0644.
     Create { name: &'static str },
     /// Rename `from` to `to`.
@@ -67,52 +70,52 @@ pub(super) enum Op {
 
 /// The twelve operations, in `ext4_oracle_crash`'s order: overwrites, a truncate, a create, a
 /// 160 KiB write, a shrink, a rename, and attributes interleaved with a write to the same file.
-pub(super) fn operations() -> Vec<Op> {
+pub(super) fn operations() -> Vec<Operation> {
     vec![
-        Op::Write {
+        Operation::Write {
             name: "scratch",
             data: tagged(b'1', 64),
         },
-        Op::Write {
+        Operation::Write {
             name: "scratch",
             data: tagged(b'2', 61),
         },
-        Op::Truncate {
+        Operation::Truncate {
             name: "scratch",
-            length: 61,
+            length_bytes: 61,
         },
-        Op::Create { name: "made" },
-        Op::Write {
+        Operation::Create { name: "made" },
+        Operation::Write {
             name: "made",
             data: tagged(b'5', 160 * 1024),
         },
-        Op::Truncate {
+        Operation::Truncate {
             name: "made",
-            length: 100 * 1024,
+            length_bytes: 100 * 1024,
         },
-        Op::Write {
+        Operation::Write {
             name: "scratch",
             data: tagged(b'7', 200),
         },
-        Op::Rename {
+        Operation::Rename {
             from: "made",
             to: "renamed",
         },
-        Op::SetAttribute {
+        Operation::SetAttribute {
             name: "scratch",
             attribute: "user.DOSATTRIB",
             value: b"0x20".to_vec(),
         },
-        Op::Write {
+        Operation::Write {
             name: "scratch",
             data: tagged(b'a', 300),
         },
-        Op::SetAttribute {
+        Operation::SetAttribute {
             name: "scratch",
             attribute: "user.com.apple.FinderInfo",
             value: vec![7u8; 32],
         },
-        Op::RemoveAttribute {
+        Operation::RemoveAttribute {
             name: "scratch",
             attribute: "user.DOSATTRIB",
         },
@@ -193,9 +196,9 @@ pub(super) fn model() -> Model {
     ];
     let mut states = vec![now.clone()];
     let mut in_place = Vec::new();
-    for op in operations() {
-        match op {
-            Op::Write { name, data } => {
+    for operation in operations() {
+        match operation {
+            Operation::Write { name, data } => {
                 let s = slot(name);
                 let p = states.len() - 1;
                 for k in 1..=data.len() {
@@ -213,19 +216,19 @@ pub(super) fn model() -> Model {
                 }
                 bytes[..data.len()].copy_from_slice(&data);
             }
-            Op::Truncate { name, length } => {
+            Operation::Truncate { name, length_bytes } => {
                 let s = slot(name);
                 let p = states.len() - 1;
-                if let Some(state) = truncate_in_flight(&now, s, length)
+                if let Some(state) = truncate_in_flight(&now, s, length_bytes)
                     && !in_place.iter().any(|(_, x)| *x == state)
                 {
                     in_place.push((p, state));
                 }
-                now[s].as_mut().unwrap().0.resize(length, 0);
+                now[s].as_mut().unwrap().0.resize(length_bytes, 0);
             }
-            Op::Create { name } => now[slot(name)] = Some((vec![], vec![])),
-            Op::Rename { from, to } => now[slot(to)] = now[slot(from)].take(),
-            Op::SetAttribute {
+            Operation::Create { name } => now[slot(name)] = Some((vec![], vec![])),
+            Operation::Rename { from, to } => now[slot(to)] = now[slot(from)].take(),
+            Operation::SetAttribute {
                 name,
                 attribute,
                 value,
@@ -235,7 +238,7 @@ pub(super) fn model() -> Model {
                 attributes.push((attribute.into(), value));
                 attributes.sort();
             }
-            Op::RemoveAttribute { name, attribute } => {
+            Operation::RemoveAttribute { name, attribute } => {
                 now[slot(name)]
                     .as_mut()
                     .unwrap()

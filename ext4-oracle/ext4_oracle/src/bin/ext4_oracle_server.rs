@@ -1,5 +1,5 @@
 //! Print the manifest of an ext4 image as a client of `ext4_server` reads it: the server path of
-//! the ext4 read oracle.
+//! the ext4 read test harness.
 //!
 //! Usage: `ext4_oracle_server <image>`
 //!
@@ -18,8 +18,6 @@
 //! It computes CRC32C on the path `ext4_oracle_manifest::crc32c_path::select` takes, and
 //! `EXT4_ORACLE_CRC32C` can require one.
 //!
-//! See nifeos/record:design/roadmap/0190-ext4-read-write/read-oracle.md.
-//!
 //! Name: provisional. calef names files.
 use std::fs::File;
 use std::io::Write;
@@ -36,7 +34,7 @@ use moho_abi::{block, file_system};
 /// The image file as a block device: whole blocks, the tail of the last one zero.
 struct FileBlocks {
     file: File,
-    size: u64,
+    size_bytes: u64,
 }
 
 impl BlockDevice for FileBlocks {
@@ -46,10 +44,10 @@ impl BlockDevice for FileBlocks {
         out: &mut [u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         let at = index * block::BLOCK_BYTES as u64;
-        if at >= self.size {
+        if at >= self.size_bytes {
             return Err(ext4_server::INPUT_OUTPUT_ERROR);
         }
-        let take = (self.size - at).min(block::BLOCK_BYTES as u64) as usize;
+        let take = (self.size_bytes - at).min(block::BLOCK_BYTES as u64) as usize;
         out[take..].fill(0);
         self.file
             .read_exact_at(&mut out[..take], at)
@@ -57,7 +55,7 @@ impl BlockDevice for FileBlocks {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.size
+        self.size_bytes
     }
 }
 
@@ -100,26 +98,26 @@ fn errno_text(e: ErrorNumber) -> String {
 impl Client {
     fn call(
         &mut self,
-        op: file_system::Operation,
+        operation: file_system::Operation,
         handle: u64,
         len: usize,
         w1: u64,
     ) -> (Result<u64, ErrorNumber>, u64) {
-        let w0 =
-            file_system::request(op, handle, len as u64).expect("a request the contract packs");
+        let w0 = file_system::request(operation, handle, len as u64)
+            .expect("a request the contract packs");
         let (r0, r1) = self.server.handle(0, 0, w0, w1, &mut self.window);
         (result(r0), r1)
     }
 
     fn named(
         &mut self,
-        op: file_system::Operation,
+        operation: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
     ) -> (Result<u64, ErrorNumber>, u64) {
         self.window[..name.len()].copy_from_slice(name);
-        self.call(op, handle, name.len(), w1)
+        self.call(operation, handle, name.len(), w1)
     }
 
     fn close(&mut self, handle: u64) {
@@ -317,7 +315,10 @@ fn main() {
     }
     let file = File::open(&args[1]).expect("the image opens for reading");
     let size = file.metadata().expect("the image has a length").len();
-    let volume = match volume::mount(FileBlocks { file, size }) {
+    let volume = match volume::mount(FileBlocks {
+        file,
+        size_bytes: size,
+    }) {
         Ok(volume) => volume,
         Err(e) => {
             println!("MOUNT-ERROR\t{e:?}");

@@ -1,14 +1,13 @@
 # The ext4 server program: `ext4_server` serving an `rsext4` mount of a block device to every client
 # window, with the wall clock. It serves every boot disk, so every archive packs it.
 #
-# It builds only for the bare targets: it has no host half, since everything it does beyond the
-# serve loop is `ext4_server` and `rsext4_volume`, which the oracle tests on the host.
-# Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the package and its
-# program. calef names programs.
+# It builds for the bare-metal targets; everything it does beyond the serve loop is `ext4_server`
+# and `rsext4_volume`, which the host tests in this repository exercise.
 [package]
 name = "ext4_server_program"
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/ext4"
 publish = false
@@ -17,6 +16,13 @@ publish = false
 # does not, so this workspace declares it.
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[package.metadata.cargo-machete]
+# The subtree-grant note contract requires this crate to depend on `subtree_scope`; the macro
+# does not name the path in source.
+ignored = ["subtree_scope"]
 
 [[bin]]
 name = "ext4_server_program"
