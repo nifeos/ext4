@@ -77,7 +77,7 @@ dependencies = [
  "moho_abi",
  "rsext4_volume",
  "subtree_scope",
- "user_mode_runtime 0.1.0 (git+https://github.com/nifeos/user_mode_runtime?rev=e811e7e6a3797f92321d0bfaf3f003e6883dbfe0)",
+ "user_mode_runtime",
 ]
 
 [[package]]
@@ -133,7 +133,7 @@ source = "git+https://github.com/nifeos/memory_region_heap?rev=cf4399200aeff9c05
 dependencies = [
  "moho_abi",
  "talc",
- "user_mode_runtime 0.1.0 (git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420)",
+ "user_mode_runtime",
 ]
 
 [[package]]
@@ -255,15 +255,6 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
-dependencies = [
- "memory_address_kinds",
- "moho_abi",
-]
-
-[[package]]
-name = "user_mode_runtime"
-version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=e811e7e6a3797f92321d0bfaf3f003e6883dbfe0#e811e7e6a3797f92321d0bfaf3f003e6883dbfe0"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
