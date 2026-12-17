@@ -13,7 +13,7 @@ outcome line, as `compare.py` writes it (`equal`, `differs` with each differing 
 `refused` with the errno of the failed mount).
 
 Linux is a second reader that checks the `debugfs` manifests `compare.py` holds `rsext4` to. It
-is a cross-check only, never the model for nife's code. One projection applies: Linux never lists
+is a cross-check only, never the model for the server's code. One projection applies: Linux never lists
 `system.data`, the attribute ext4 keeps inline data's overflow in, so the `debugfs` manifest drops
 that name before the comparison.
 

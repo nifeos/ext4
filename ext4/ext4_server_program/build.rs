@@ -1,4 +1,4 @@
-//! Each program links against the linker script every nife EL0 program uses, the `link.ld` that
+//! Each program links against the linker script every EL0 program uses, the `link.ld` that
 //! `user_mode_runtime` delivers, so the loader finds it inside the image band of the address-space
 //! map (milestone 206 (a program image has under 896 KiB)).
 

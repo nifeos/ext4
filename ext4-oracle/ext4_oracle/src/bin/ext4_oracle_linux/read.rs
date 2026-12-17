@@ -1,6 +1,6 @@
 //! The kernel read oracle: Linux mounts each corpus image read-only and prints its manifest in the
 //! fields `debugfs_manifest.py` prints, so `kernel_compare.py` can hold it to what `debugfs` reads.
-//! Linux checks the corpus's expected manifests here; it is never the model for nife's code.
+//! Linux checks the corpus's expected manifests here; it is never the model for the server's code.
 //!
 //! ```text
 //! ext4_oracle_linux read <work> <kernel> <modules> <corpus>
