@@ -51,5 +51,5 @@ globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.
 capability_manifest_note = { version = "0.1.0", git = "https://github.com/nifeos/capability_manifest_note", rev = "902f55921dc5f8548cfa2df34a77f720a0e36855" }
 # The system call runtime and the heap, as every EL0 program here takes them.
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "e811e7e6a3797f92321d0bfaf3f003e6883dbfe0" }
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "2c3857a806de29c41c80110525da3239b6491a49" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d" }
 
