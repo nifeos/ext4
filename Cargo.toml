@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = [
+    "ext4/ext4_server",
+    "ext4/rsext4_volume",
+    "ext4/ext4_server_program",
+    "ext4-oracle/ext4_oracle",
+]
+exclude = [
+    "ext4-oracle/ext4_oracle_fuzz",
+]
+
+[profile.release]
+overflow-checks = true
+opt-level = "s"
+debug = false
+strip = "debuginfo"

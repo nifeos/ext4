@@ -1,0 +1,7 @@
+name: x
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: ubuntu-26.04
+    steps:
+      - run: echo placeholder

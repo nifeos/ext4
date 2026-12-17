@@ -1,0 +1,25 @@
+name: proofs
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  proofs-ext4_server:
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a
+    with:
+      manifest-path: ext4/ext4_server/Cargo.toml
+  proofs-rsext4_volume:
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a
+    with:
+      manifest-path: ext4/rsext4_volume/Cargo.toml
+  proofs-ext4_server_program:
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a
+    with:
+      manifest-path: ext4/ext4_server_program/Cargo.toml
+  proofs-ext4_oracle:
+    uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a
+    with:
+      manifest-path: ext4-oracle/ext4_oracle/Cargo.toml
