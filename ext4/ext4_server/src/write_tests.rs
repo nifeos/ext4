@@ -433,7 +433,7 @@ fn a_removed_file_is_released_when_its_last_handle_closes() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
     let (first, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
-    let (second, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
+    let (other, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
     assert_eq!(
         c.named(file_system::Operation::UNLINK, docs, b"a.txt", 0).0,
         0
@@ -446,7 +446,7 @@ fn a_removed_file_is_released_when_its_last_handle_closes() {
     );
     assert!(c.server.volume().released.is_empty());
     assert_eq!(
-        c.call(file_system::Operation::CLOSE, second as u64, 0, 0).0,
+        c.call(file_system::Operation::CLOSE, other as u64, 0, 0).0,
         0
     );
     assert_eq!(c.server.volume().released, [4]);

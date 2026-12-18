@@ -293,7 +293,7 @@ impl<V: Volume> Server<V> {
     /// then [`Volume::sync`] when the request left work uncommitted. A reply never acknowledges a
     /// change the journal does not hold, so a server that dies, or a machine that loses power,
     /// after a reply loses nothing that reply acknowledged. That is more than the file-system
-    /// contract promises, which is durability at `SYNC` alone. RedoxFS also commits each
+    /// contract promises, which is durability at `SYNC` alone. `RedoxFS` also commits each
     /// transaction, but its commit issues no flush, so its reply survives a server death and not a
     /// power cut.
     ///
@@ -306,8 +306,8 @@ impl<V: Volume> Server<V> {
     /// - A refused commit answers the request with an error, yet its change stays in the running
     ///   transaction, and a later commit (on the deadline, or with the next change) may still make
     ///   it durable: a client told that a request failed can find it applied. The contract leaves
-    ///   this open; §331 (when the ext4
-    ///   server commits its journal) says what a reply promises once commits are delayed.
+    ///   this open; the commit-timing rule for the ext4 server says what a reply promises once
+    ///   commits are delayed.
     ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn handle_and_commit(
@@ -733,7 +733,7 @@ impl<V: Volume> Server<V> {
         self.owners.remove(&handle);
         self.retire(handle);
         match open {
-            Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
+            Open::File { node, .. } if self.orphans.contains(&node) && !self.is_held(node) => {
                 self.orphans.remove(&node);
                 self.changing().release(node).map(|()| 0)
             }
@@ -742,10 +742,10 @@ impl<V: Volume> Server<V> {
     }
 
     /// Whether any handle holds the file `node`.
-    fn held(&self, node: NodeId) -> bool {
+    fn is_held(&self, node: NodeId) -> bool {
         self.handles
             .values()
-            .any(|open| matches!(open, Open::File { node: held, .. } if *held == node))
+            .any(|open| matches!(open, Open::File { node: open_node, .. } if *open_node == node))
     }
 
     /// `FSTAT`: the size in bytes of what the handle names.
@@ -924,7 +924,7 @@ impl<V: Volume> Server<V> {
                     *open = Open::Removed;
                 }
             }
-        } else if self.held(removed.node) {
+        } else if self.is_held(removed.node) {
             self.orphans.insert(removed.node);
             return Ok(());
         }

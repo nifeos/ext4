@@ -82,7 +82,7 @@ fn counts() -> Counts {
 /// The image file as a 4,096-byte-sector block device that counts what it is asked.
 struct CountedBlocks {
     file: File,
-    size: u64,
+    size_bytes: u64,
     /// The device blocks the journal occupies, from the superblock's backup of its block map.
     journal: Vec<core::ops::Range<u64>>,
 }
@@ -103,7 +103,7 @@ impl BlockDevice for CountedBlocks {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.size
+        self.size_bytes
     }
 
     fn write_block(
@@ -229,21 +229,27 @@ struct Client {
 impl Client {
     /// Send one request and commit what it changed, as `Server::handle_and_commit` does; the
     /// first reply word, which must not be an error.
-    fn call(&mut self, op: file_system::Operation, handle: u64, len: usize, w1: u64) -> u64 {
+    fn call(&mut self, operation: file_system::Operation, handle: u64, len: usize, w1: u64) -> u64 {
         count(|c| c.requests += 1);
-        let w0 =
-            file_system::request(op, handle, len as u64).expect("a request the contract packs");
+        let w0 = file_system::request(operation, handle, len as u64)
+            .expect("a request the contract packs");
         let (r0, _) = self.server.handle(0, 0, w0, w1, &mut self.window);
         if self.server.commit_if_due(u64::MAX) == Ok(true) {
             count(|c| c.commits += 1);
         }
-        assert!(r0 >= 0, "{op:?} answered {r0}");
+        assert!(r0 >= 0, "{operation:?} answered {r0}");
         r0 as u64
     }
 
-    fn named(&mut self, op: file_system::Operation, handle: u64, name: &[u8], w1: u64) -> u64 {
+    fn named(
+        &mut self,
+        operation: file_system::Operation,
+        handle: u64,
+        name: &[u8],
+        w1: u64,
+    ) -> u64 {
         self.window[..name.len()].copy_from_slice(name);
-        self.call(op, handle, name.len(), w1)
+        self.call(operation, handle, name.len(), w1)
     }
 }
 
@@ -357,27 +363,27 @@ fn throughput(c: &mut Client) {
 }
 
 fn operations(c: &mut Client) {
-    use file_system_fixture::operations as op;
+    use file_system_fixture::operations;
     let directory = c.named(
         file_system::Operation::MKDIR,
         file_system::ROOT,
-        op::DIRECTORY_NAME.as_bytes(),
+        operations::DIRECTORY_NAME.as_bytes(),
         rights::PARENT_RIGHTS,
     );
     let mut a = [0u8; 5];
     let mut b = [0u8; 5];
 
     let since = counts();
-    for index in 0..op::FILES {
-        let n = op::file_name(op::BEFORE, index, &mut a);
+    for index in 0..operations::FILES {
+        let n = operations::file_name(operations::BEFORE, index, &mut a);
         let made = c.named(file_system::Operation::CREATE, directory, &a[..n], 0);
         c.call(file_system::Operation::CLOSE, made, 0, 0);
     }
-    report("fs_ops_create", op::FILES, since);
+    report("fs_ops_create", operations::FILES, since);
 
     let since = counts();
-    for index in 0..op::FILES {
-        let n = op::file_name(op::BEFORE, index, &mut a);
+    for index in 0..operations::FILES {
+        let n = operations::file_name(operations::BEFORE, index, &mut a);
         let opened = c.named(
             file_system::Operation::OPEN,
             directory,
@@ -387,10 +393,10 @@ fn operations(c: &mut Client) {
         c.call(file_system::Operation::FSTAT, opened, 0, 0);
         c.call(file_system::Operation::CLOSE, opened, 0, 0);
     }
-    report("fs_ops_stat", op::FILES, since);
+    report("fs_ops_stat", operations::FILES, since);
 
     let since = counts();
-    for _ in 0..op::LISTINGS {
+    for _ in 0..operations::LISTINGS {
         let mut cursor = 0u64;
         loop {
             let bytes = c.call(file_system::Operation::READDIR, directory, 0, cursor);
@@ -401,35 +407,35 @@ fn operations(c: &mut Client) {
                 .count() as u64;
         }
     }
-    report("fs_ops_list", op::LISTINGS, since);
+    report("fs_ops_list", operations::LISTINGS, since);
 
     let since = counts();
-    for index in 0..op::FILES {
-        let from = op::file_name(op::BEFORE, index, &mut a);
-        let to = op::file_name(op::AFTER, index, &mut b);
+    for index in 0..operations::FILES {
+        let from = operations::file_name(operations::BEFORE, index, &mut a);
+        let to = operations::file_name(operations::AFTER, index, &mut b);
         c.window[..from].copy_from_slice(&a[..from]);
         c.window[from..from + to].copy_from_slice(&b[..to]);
         let w1 = file_system::rename_destination(directory, to as u64)
             .expect("a destination the contract packs");
         c.call(file_system::Operation::RENAME, directory, from, w1);
     }
-    report("fs_ops_rename", op::FILES, since);
+    report("fs_ops_rename", operations::FILES, since);
 
     let since = counts();
-    for index in 0..op::FILES {
-        let n = op::file_name(op::AFTER, index, &mut b);
+    for index in 0..operations::FILES {
+        let n = operations::file_name(operations::AFTER, index, &mut b);
         c.named(file_system::Operation::UNLINK, directory, &b[..n], 0);
     }
-    report("fs_ops_unlink", op::FILES, since);
+    report("fs_ops_unlink", operations::FILES, since);
 
     let durable = c.named(
         file_system::Operation::CREATE,
         directory,
-        op::SYNC_FILE_NAME.as_bytes(),
+        operations::SYNC_FILE_NAME.as_bytes(),
         0,
     );
     let mut payload = 0x1133_0000_0000_0001_u64;
-    let sync_bytes = op::SYNC_BYTES as usize;
+    let sync_bytes = operations::SYNC_BYTES as usize;
     let mut write_and_flush = |c: &mut Client, offset: u64| {
         for word in c.window[..sync_bytes].as_chunks_mut::<8>().0 {
             *word = xorshift(&mut payload).to_le_bytes();
@@ -439,10 +445,10 @@ fn operations(c: &mut Client) {
     };
     write_and_flush(c, 0);
     let since = counts();
-    for index in 1..=op::SYNCS {
-        write_and_flush(c, index * op::SYNC_BYTES);
+    for index in 1..=operations::SYNCS {
+        write_and_flush(c, index * operations::SYNC_BYTES);
     }
-    report("fs_ops_fsync", op::SYNCS, since);
+    report("fs_ops_fsync", operations::SYNCS, since);
 }
 
 fn main() {
@@ -461,7 +467,7 @@ fn main() {
     let journal = journal_blocks(&file);
     let blocks = CountedBlocks {
         file,
-        size,
+        size_bytes: size,
         journal,
     };
     let mut volume = volume::mount_writable(blocks).expect("the image mounts read-write");

@@ -15,7 +15,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-use super::model::{MOTD, NAMES, Op, PLACEHOLDER, operations};
+use super::model::{MOTD, NAMES, Operation, PLACEHOLDER, operations};
 
 /// The device under test and where it mounts.
 const DEVICE: &str = "/dev/vda";
@@ -83,9 +83,9 @@ pub(super) fn flush_report() {
     disk.sync_all().unwrap();
 }
 
-/// The filesystem configurations the oracle measures.
+/// The filesystem configurations the test harness measures.
 #[derive(Clone, Copy)]
-enum Config {
+enum Configuration {
     /// ext4, `data=ordered` (Linux's default).
     Ext4,
     /// ext4, `data=journal`.
@@ -94,12 +94,12 @@ enum Config {
     Btrfs,
 }
 
-impl Config {
-    fn parse(s: &str) -> Config {
+impl Configuration {
+    fn parse(s: &str) -> Configuration {
         match s {
-            "ext4" => Config::Ext4,
-            "ext4-journal" => Config::Ext4Journal,
-            "btrfs" => Config::Btrfs,
+            "ext4" => Configuration::Ext4,
+            "ext4-journal" => Configuration::Ext4Journal,
+            "btrfs" => Configuration::Btrfs,
             _ => panic!("unknown configuration {s}"),
         }
     }
@@ -108,12 +108,12 @@ impl Config {
         let status = match self {
             // The host's mke2fs.conf is in the image, so these are Linux's defaults; the lazy
             // initialization is off so no background thread writes inode tables into the log.
-            Config::Ext4 | Config::Ext4Journal => Command::new("/sbin/mke2fs")
+            Configuration::Ext4 | Configuration::Ext4Journal => Command::new("/sbin/mke2fs")
                 .args(["-q", "-F", "-t", "ext4", "-E"])
                 .arg("lazy_itable_init=0,lazy_journal_init=0")
                 .arg(DEVICE)
                 .status(),
-            Config::Btrfs => Command::new("/sbin/mkfs.btrfs")
+            Configuration::Btrfs => Command::new("/sbin/mkfs.btrfs")
                 .args(["-f", "-q", DEVICE])
                 .status(),
         };
@@ -122,9 +122,9 @@ impl Config {
 
     fn mount(self) -> Result<(), String> {
         let (fstype, data) = match self {
-            Config::Ext4 => ("ext4", ""),
-            Config::Ext4Journal => ("ext4", "data=journal"),
-            Config::Btrfs => ("btrfs", ""),
+            Configuration::Ext4 => ("ext4", ""),
+            Configuration::Ext4Journal => ("ext4", "data=journal"),
+            Configuration::Btrfs => ("btrfs", ""),
         };
         let data = c(data);
         // SAFETY: every pointer is a NUL-terminated string that outlives the call.
@@ -147,10 +147,10 @@ impl Config {
     /// The offline check of an unmounted volume: its exit code and its first lines.
     fn check(self) -> (i32, String) {
         let out = match self {
-            Config::Ext4 | Config::Ext4Journal => {
+            Configuration::Ext4 | Configuration::Ext4Journal => {
                 Command::new("/sbin/e2fsck").args(["-fn", DEVICE]).output()
             }
-            Config::Btrfs => Command::new("/sbin/btrfs")
+            Configuration::Btrfs => Command::new("/sbin/btrfs")
                 .args(["check", "--readonly", DEVICE])
                 .output(),
         }
@@ -185,9 +185,9 @@ fn at(name: &str) -> std::path::PathBuf {
 }
 
 /// The pristine volume: `motd` and `scratch` as `ext4_oracle_crash`'s fixture holds them.
-fn make(config: Config) {
-    config.mkfs();
-    config.mount().expect("mount the new volume");
+fn make(configuration: Configuration) {
+    configuration.mkfs();
+    configuration.mount().expect("mount the new volume");
     fs::write(at("motd"), MOTD).unwrap();
     fs::write(at("scratch"), PLACEHOLDER).unwrap();
     sync_all();
@@ -196,19 +196,19 @@ fn make(config: Config) {
 }
 
 /// The workload: every operation, each followed by `sync`, between a mount and an unmount.
-fn workload(config: Config) {
-    config.mount().expect("mount the pristine volume");
-    for op in operations() {
-        match op {
-            Op::Write { name, data } => {
+fn workload(configuration: Configuration) {
+    configuration.mount().expect("mount the pristine volume");
+    for operation in operations() {
+        match operation {
+            Operation::Write { name, data } => {
                 let file = OpenOptions::new().write(true).open(at(name)).unwrap();
                 file.write_all_at(&data, 0).unwrap();
             }
-            Op::Truncate { name, length } => {
+            Operation::Truncate { name, length_bytes } => {
                 let file = OpenOptions::new().write(true).open(at(name)).unwrap();
-                file.set_len(length as u64).unwrap();
+                file.set_len(length_bytes as u64).unwrap();
             }
-            Op::Create { name } => {
+            Operation::Create { name } => {
                 OpenOptions::new()
                     .write(true)
                     .create_new(true)
@@ -216,8 +216,8 @@ fn workload(config: Config) {
                     .open(at(name))
                     .unwrap();
             }
-            Op::Rename { from, to } => fs::rename(at(from), at(to)).unwrap(),
-            Op::SetAttribute {
+            Operation::Rename { from, to } => fs::rename(at(from), at(to)).unwrap(),
+            Operation::SetAttribute {
                 name,
                 attribute,
                 value,
@@ -234,7 +234,7 @@ fn workload(config: Config) {
                 };
                 assert_eq!(r, 0, "setxattr: {}", std::io::Error::last_os_error());
             }
-            Op::RemoveAttribute { name, attribute } => {
+            Operation::RemoveAttribute { name, attribute } => {
                 // SAFETY: NUL-terminated strings.
                 let r = unsafe { lremovexattr(cp(&at(name)).as_ptr(), c(attribute).as_ptr()) };
                 assert_eq!(r, 0, "removexattr: {}", std::io::Error::last_os_error());
@@ -290,8 +290,8 @@ fn attributes(path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
 /// Judge the volume: mount (the kernel replays its journal or log), read every name back, unmount,
 /// then the offline check. Reports `MOUNT`, `READ`, one `NAME` line per name, `CHECK`, and the
 /// kernel's filesystem messages as `KLOG`.
-fn judge(config: Config) {
-    match config.mount() {
+fn judge(configuration: Configuration) {
+    match configuration.mount() {
         Err(why) => report(&format!("MOUNT refused {why}")),
         Ok(()) => {
             report("MOUNT ok");
@@ -344,7 +344,7 @@ fn judge(config: Config) {
             }
         }
     }
-    let (code, text) = config.check();
+    let (code, text) = configuration.check();
     report(&format!("CHECK {code} {text}"));
     let log = Command::new("/bin/dmesg").output().unwrap();
     for line in String::from_utf8_lossy(&log.stdout).lines() {
@@ -377,18 +377,18 @@ const RANDOM_FILE_MEBIBYTES: u64 = 256;
 const RANDOM_WRITES: usize = 4000;
 
 /// One benchmark on a fresh volume. Reports `BENCH <metric> <seconds> <units>`.
-fn bench(config: Config, test: &str) {
-    config.mkfs();
-    config.mount().expect("mount the benchmark volume");
+fn bench(configuration: Configuration, test: &str) {
+    configuration.mkfs();
+    configuration.mount().expect("mount the benchmark volume");
     match test {
         "small-files" => {
-            let dir = at("small");
-            fs::create_dir(&dir).unwrap();
+            let directory = at("small");
+            fs::create_dir(&directory).unwrap();
             sync_all();
             let block = vec![0x5au8; 4096];
             let start = Instant::now();
             for i in 0..SMALL_FILES {
-                let mut f = File::create(dir.join(format!("f{i:05}"))).unwrap();
+                let mut f = File::create(directory.join(format!("f{i:05}"))).unwrap();
                 f.write_all(&block).unwrap();
                 f.sync_all().unwrap();
             }
@@ -473,11 +473,11 @@ fn bench(config: Config, test: &str) {
 /// Run the role the kernel command line names: `oracle=<role>,<configuration>[,<test>]`.
 pub(super) fn run() {
     let cmdline = fs::read_to_string("/proc/cmdline").unwrap();
-    let spec = cmdline
+    let specification = cmdline
         .split_whitespace()
         .find_map(|w| w.strip_prefix("oracle="))
         .expect("the kernel command line names a role");
-    let parts: Vec<&str> = spec.split(',').collect();
+    let parts: Vec<&str> = specification.split(',').collect();
     fs::create_dir_all(MOUNT).unwrap();
     if parts[0] == "read" {
         super::read::guest(DEVICE, MOUNT);
@@ -489,12 +489,12 @@ pub(super) fn run() {
         flush_report();
         return;
     }
-    let config = Config::parse(parts[1]);
+    let configuration = Configuration::parse(parts[1]);
     match parts[0] {
-        "make" => make(config),
-        "workload" => workload(config),
-        "judge" => judge(config),
-        "bench" => bench(config, parts[2]),
+        "make" => make(configuration),
+        "workload" => workload(configuration),
+        "judge" => judge(configuration),
+        "bench" => bench(configuration, parts[2]),
         other => panic!("unknown role {other}"),
     }
     flush_report();

@@ -378,7 +378,7 @@ fn debugfs_state(path: &Path) -> Result<DebugfsRead, String> {
     for (name, size) in files {
         let section = sections.next().ok_or("debugfs printed fewer files")?;
         let mut f = work::File {
-            size,
+            size_bytes: size,
             blocks: Default::default(),
         };
         for line in section.lines().skip(1) {

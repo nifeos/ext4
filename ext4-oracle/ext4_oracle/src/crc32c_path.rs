@@ -2,29 +2,31 @@
 //! table-driven code, which runs on any CPU.
 //!
 //! `rsext4` uses the table until a caller promises that every CPU the code may run on implements
-//! the instructions (`rsext4::crc32c::enable_hardware_crc32c`). Each oracle binary calls [`select`]
+//! the instructions (`rsext4::crc32c::enable_hardware_crc32c`). Each test binary calls [`select`]
 //! before it mounts, so the same corpus judges both paths: the instructions where this process can
 //! make that promise, the table elsewhere.
 //!
-//! - aarch64: the ARMv8 CRC32 extension, when `is_aarch64_feature_detected!("crc")` says so. std
+//! - aarch64: the Armv8 Cyclic Redundancy Check (CRC32) extension, when
+//!   `is_aarch64_feature_detected!("crc")` says so. std
 //!   reads `HWCAP_CRC32` on Linux, which Linux sets only when every CPU has the extension and
 //!   refuses to bring up a later CPU that lacks it. On macOS it reads the `hw.optional.armv8_crc32`
 //!   sysctl, one value for the whole machine, whose cores all implement the same instruction set.
-//! - x86_64: SSE4.2, only when the binary is built with `-C target-feature=+sse4.2`. Such a build
-//!   already assumes SSE4.2 wherever it runs, since the compiler may emit it anywhere. A run-time
-//!   CPUID read describes only the CPU that made it, so it is not used.
+//! - x86_64: `SSE4.2`, only when the binary is built with `-C target-feature=+sse4.2`. Such a build
+//!   already assumes the instruction wherever it runs, since the compiler may emit it anywhere. A
+//!   run-time `CPUID` read describes only the CPU that made it, so it is
+//!   not used.
 //! - Any other architecture, riscv64 among them: the table. `rsext4` has no instruction path there.
 //!
 //! When the environment names a path in `EXT4_ORACLE_CRC32C` (`instructions` or `table`), a binary
 //! that would take the other one exits 70 before it reads anything, so a CI leg that means to
 //! judge one path cannot silently judge the other.
 //!
-//! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-oracle-three-architectures,
+//! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-test-three-architectures,
 //! as are the environment variable's name and its two values. calef names files.
 
 /// The environment variable that requires one path.
 ///
-/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-oracle-three-architectures.
+/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-test-three-architectures.
 pub const REQUIRED_PATH_VARIABLE: &str = "EXT4_ORACLE_CRC32C";
 
 /// Turn on the CRC32C instructions where this process can promise them, and return the path
@@ -33,7 +35,7 @@ pub const REQUIRED_PATH_VARIABLE: &str = "EXT4_ORACLE_CRC32C";
 /// Exits 70 with a message on standard error when `EXT4_ORACLE_CRC32C` names a value other than
 /// the path taken, including a value that names neither.
 ///
-/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-oracle-three-architectures.
+/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-test-three-architectures.
 pub fn select() -> &'static str {
     let path = if enable_instructions() {
         assert!(rsext4::crc32c::hardware_crc32c_enabled());
@@ -82,4 +84,19 @@ fn enable_instructions() -> bool {
 )))]
 fn enable_instructions() -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn select_names_the_table_or_instruction_path() {
+        unsafe { std::env::remove_var(REQUIRED_PATH_VARIABLE) };
+        let path = select();
+        assert!(path == "table" || path == "instructions");
+        unsafe { std::env::set_var(REQUIRED_PATH_VARIABLE, path) };
+        assert_eq!(select(), path);
+        unsafe { std::env::remove_var(REQUIRED_PATH_VARIABLE) };
+    }
 }
