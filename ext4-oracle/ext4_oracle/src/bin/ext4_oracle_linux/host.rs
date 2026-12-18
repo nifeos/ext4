@@ -60,6 +60,25 @@ fn find(name: &str) -> PathBuf {
 /// The modules the sweep's guest loads: btrfs, which a distribution kernel builds as a module.
 pub(super) const MODULES: [&str; 1] = ["btrfs"];
 
+/// The bounded-QEMU wrapper a boot runs under: `QEMU_BOUNDED`, or `helpers/qemu-bounded.sh` under
+/// the working directory, which is the checkout that runs this binary.
+///
+/// The wrapper kills QEMU when the bound expires, which a boot cannot do with a timer of its own,
+/// because QEMU installs a handler for `SIGALRM` and swallows it. This path used to be written
+/// relative to this file, and once the binary moved into its own repository that path named
+/// nothing: every boot returned an empty console, and the reader said only that it had no report.
+/// Refusing here names the variable and the file instead.
+fn bounded_wrapper() -> PathBuf {
+    let path = std::env::var_os("QEMU_BOUNDED")
+        .map_or_else(|| PathBuf::from("helpers/qemu-bounded.sh"), PathBuf::from);
+    assert!(
+        path.is_file(),
+        "{}: set QEMU_BOUNDED to the bounded-QEMU wrapper, or run from the checkout that holds it",
+        path.display()
+    );
+    path
+}
+
 /// The modules `wanted` needs, as the module directory's `modprobe` orders them, each once. A
 /// module the kernel has built in needs none.
 fn module_order(modules: &Path, wanted: &[&str]) -> Vec<PathBuf> {
@@ -207,15 +226,10 @@ impl Guest {
         let mut all = disks[..2].to_vec();
         all.extend(raw_disk(report, "report", "cache=unsafe"));
         all.extend(disks[2..].iter().cloned());
-        let bounded = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../",
-            "helpers",
-            "/qemu-bounded.sh"
-        );
+        let bounded = bounded_wrapper();
         let mut command = Command::new("sh");
         command
-            .arg(bounded)
+            .arg(&bounded)
             .arg(seconds.to_string())
             .arg("qemu-system-x86_64")
             .args(["-machine", "q35,accel=kvm", "-cpu", "host", "-nodefaults"])
