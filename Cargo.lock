@@ -20,7 +20,7 @@ version = "0.1.0"
 source = "git+https://github.com/nifeos/capability_manifest_note?rev=902f55921dc5f8548cfa2df34a77f720a0e36855#902f55921dc5f8548cfa2df34a77f720a0e36855"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3)",
 ]
 
 [[package]]
@@ -28,7 +28,7 @@ name = "caretaker_start_conventions"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=e996e929c10f0b9cbace9336c08d597f28ebc2ec#e996e929c10f0b9cbace9336c08d597f28ebc2ec"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3)",
 ]
 
 [[package]]
@@ -50,7 +50,7 @@ version = "0.0.0"
 dependencies = [
  "ext4_server",
  "file_system_fixture",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -60,7 +60,7 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
  "subtree_scope",
 ]
 
@@ -74,7 +74,7 @@ dependencies = [
  "globally_unique_id_partition_table",
  "memory_address_kinds",
  "memory_region_heap",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
  "rsext4_volume",
  "subtree_scope",
  "user_mode_runtime",
@@ -86,7 +86,7 @@ version = "0.1.0"
 source = "git+https://github.com/nifeos/file_system_fixture?rev=d7c5e4423c1565d81d13716bac52f1f444fb8aab#d7c5e4423c1565d81d13716bac52f1f444fb8aab"
 dependencies = [
  "caretaker_start_conventions",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3)",
 ]
 
 [[package]]
@@ -129,9 +129,9 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=cf4399200aeff9c05bd84995392fb0d165237e1d#cf4399200aeff9c05bd84995392fb0d165237e1d"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=67655c55bec4992b637fa7096de4d80f86b3d9eb#67655c55bec4992b637fa7096de4d80f86b3d9eb"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
  "talc",
  "user_mode_runtime",
 ]
@@ -140,6 +140,14 @@ dependencies = [
 name = "moho_abi"
 version = "0.1.0-pre.2"
 source = "git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3#45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3"
+dependencies = [
+ "memory_address_kinds",
+]
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -177,7 +185,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
  "rsext4",
 ]
 
@@ -199,9 +207,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fdf2ee7e00ed97f43a62b526acf5e91a7a495623#fdf2ee7e00ed97f43a62b526acf5e91a7a495623"
+source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
 ]
 
 [[package]]
@@ -254,10 +262,10 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=6fc85b3eacc673d57fde43f5318b7eb53368654d#6fc85b3eacc673d57fde43f5318b7eb53368654d"
 dependencies = [
  "memory_address_kinds",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19)",
 ]
 
 [[package]]
@@ -269,4 +277,4 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 [[package]]
 name = "write_log_damage"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/write_log_damage?rev=a11f50a6670d14f3141fa39bbe410bef880815f9#a11f50a6670d14f3141fa39bbe410bef880815f9"
+source = "git+https://github.com/nifeos/write_log_damage?rev=befa8fce7117633ea931bf94e58ab5409f292cac#befa8fce7117633ea931bf94e58ab5409f292cac"
