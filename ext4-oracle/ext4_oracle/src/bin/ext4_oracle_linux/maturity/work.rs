@@ -9,7 +9,7 @@
 //! A workload is one or more writer groups. Each owns the files whose names start with its prefix
 //! and runs its own sequence of operations; the groups of a concurrent workload run at once. A
 //! crash state is real if every group's files are a state that group's sequence passes through:
-//! after some prefix of its operations, or inside one write of it (see [`Group::allows`]).
+//! after some prefix of its operations, or inside one write of it (see [`Group::place`]).
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/997-ext4-maturity. calef names files.
 
@@ -70,7 +70,7 @@ pub(crate) fn decode(block: u64, data: &[u8]) -> [u32; SECTORS] {
 
 /// One operation of a writer group.
 #[derive(Clone, Debug)]
-pub(crate) enum Op {
+pub(crate) enum Operation {
     /// Create the empty regular file `name`, mode 0644.
     Create { name: String },
     /// Write `count` blocks tagged `tag` at file block `block` of `name`.
@@ -80,7 +80,7 @@ pub(crate) enum Op {
         count: u64,
         tag: u32,
     },
-    /// Set the size of `name` to `blocks` blocks, shrinking or leaving a hole.
+    /// Set the size_bytes of `name` to `blocks` blocks, shrinking or leaving a hole.
     Truncate { name: String, blocks: u64 },
     /// Rename `from` over `to`, replacing it if it exists.
     Rename { from: String, to: String },
@@ -104,7 +104,7 @@ pub(crate) const FILL_BLOCKS: u64 = 64;
 /// A group's operations, with tags drawn from one counter so no two writes share one.
 struct Builder {
     prefix: String,
-    ops: Vec<Op>,
+    operations: Vec<Operation>,
     tag: u32,
 }
 
@@ -112,7 +112,7 @@ impl Builder {
     fn new(group: usize) -> Builder {
         Builder {
             prefix: format!("g{group}-"),
-            ops: Vec::new(),
+            operations: Vec::new(),
             tag: (group as u32 + 1) << 20,
         }
     }
@@ -120,11 +120,12 @@ impl Builder {
         format!("{}{name}", self.prefix)
     }
     fn create(&mut self, name: &str) {
-        self.ops.push(Op::Create { name: self.n(name) });
+        self.operations
+            .push(Operation::Create { name: self.n(name) });
     }
     fn write(&mut self, name: &str, block: u64, count: u64) {
         self.tag += 1;
-        self.ops.push(Op::Write {
+        self.operations.push(Operation::Write {
             name: self.n(name),
             block,
             count,
@@ -132,25 +133,27 @@ impl Builder {
         });
     }
     fn truncate(&mut self, name: &str, blocks: u64) {
-        self.ops.push(Op::Truncate {
+        self.operations.push(Operation::Truncate {
             name: self.n(name),
             blocks,
         });
     }
     fn rename(&mut self, from: &str, to: &str) {
-        self.ops.push(Op::Rename {
+        self.operations.push(Operation::Rename {
             from: self.n(from),
             to: self.n(to),
         });
     }
     fn unlink(&mut self, name: &str) {
-        self.ops.push(Op::Unlink { name: self.n(name) });
+        self.operations
+            .push(Operation::Unlink { name: self.n(name) });
     }
     fn fsync(&mut self, name: &str) {
-        self.ops.push(Op::Fsync { name: self.n(name) });
+        self.operations
+            .push(Operation::Fsync { name: self.n(name) });
     }
     fn sync(&mut self) {
-        self.ops.push(Op::Sync);
+        self.operations.push(Operation::Sync);
     }
 }
 
@@ -167,7 +170,7 @@ const FOUR_GIBIBYTES_BLOCK: u64 = (4 << 30) / BLOCK;
 
 /// The groups of `workload`. `enospc` needs the fill phase's outcome; without it, its group holds
 /// only the operations up to the fill.
-pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
+pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Operation>> {
     match workload {
         // Delayed allocation: replace a file by writing a new one and renaming it over the old,
         // with no fsync before the rename, then appends, an overwrite and a shrink, each made
@@ -191,7 +194,7 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
             b.sync();
             b.write("target", 6, 10);
             b.sync();
-            vec![b.ops]
+            vec![b.operations]
         }
         // Writers at once, each appending to and overwriting its own file with an fsync after
         // every write, then replacing it by a rename.
@@ -210,7 +213,7 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
                 b.fsync("tmp");
                 b.rename("tmp", "log");
                 b.sync();
-                b.ops
+                b.operations
             })
             .collect(),
         // Files past 4 GiB: a sparse file with blocks on both sides of the boundary, one far past
@@ -237,7 +240,7 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
             b.sync();
             b.write("huge", FOUR_GIBIBYTES_BLOCK, 1);
             b.fsync("huge");
-            vec![b.ops]
+            vec![b.operations]
         }
         // A full disk: files of 64 blocks until the device is full, then half of them removed,
         // a new file written and an old one overwritten.
@@ -260,17 +263,17 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
                     b.sync();
                 }
             }
-            vec![b.ops]
+            vec![b.operations]
         }
         _ => panic!("unknown workload {workload}"),
     }
 }
 
 /// The full-disk workload, sized by the fill the recording guest reached.
-fn enospc(fill: Option<Fill>) -> Vec<Vec<Op>> {
+fn enospc(fill: Option<Fill>) -> Vec<Vec<Operation>> {
     let mut b = Builder::new(0);
     let Some(fill) = fill else {
-        return vec![b.ops];
+        return vec![b.operations];
     };
     for i in 0..fill.whole {
         b.create(&format!("f{i:03}"));
@@ -298,42 +301,42 @@ fn enospc(fill: Option<Fill>) -> Vec<Vec<Op>> {
         b.write(&kept, 0, 1);
         b.fsync(&kept);
     }
-    vec![b.ops]
+    vec![b.operations]
 }
 
 /// The bytes the workload asks to write, for write amplification.
-pub(crate) fn total_user_bytes(groups: &[Vec<Op>]) -> u64 {
+pub(crate) fn total_user_bytes(groups: &[Vec<Operation>]) -> u64 {
     groups
         .iter()
         .flatten()
-        .map(|op| match op {
-            Op::Write { count, .. } => count * BLOCK,
+        .map(|operation| match operation {
+            Operation::Write { count, .. } => count * BLOCK,
             _ => 0,
         })
         .sum()
 }
 
-/// One file as a reader sees it: its size, and the sector tags of every block that is not all
+/// One file as a reader sees it: its size_bytes, and the sector tags of every block that is not all
 /// zeros.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct File {
-    pub(crate) size: u64,
+    pub(crate) size_bytes: u64,
     pub(crate) blocks: BTreeMap<u64, [u32; SECTORS]>,
 }
 
 /// Every regular file, by name.
 pub(crate) type State = BTreeMap<String, File>;
 
-/// One file as the model holds it: its size and the tag of each written block.
+/// One file as the model holds it: its size_bytes and the tag of each written block.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 struct Model {
-    size: u64,
+    size_bytes: u64,
     blocks: BTreeMap<u64, u32>,
 }
 
 impl Model {
     fn tag(&self, block: u64) -> u32 {
-        if block * BLOCK >= self.size {
+        if block * BLOCK >= self.size_bytes {
             ZERO
         } else {
             self.blocks.get(&block).copied().unwrap_or(ZERO)
@@ -342,11 +345,11 @@ impl Model {
 
     fn seen(&self) -> File {
         File {
-            size: self.size,
+            size_bytes: self.size_bytes,
             blocks: self
                 .blocks
                 .iter()
-                .filter(|(b, _)| **b * BLOCK < self.size)
+                .filter(|(b, _)| **b * BLOCK < self.size_bytes)
                 .map(|(b, t)| (*b, [*t; SECTORS]))
                 .collect(),
         }
@@ -356,20 +359,20 @@ impl Model {
 /// A group's sequence of states: `states[p]` after its first `p` operations.
 pub(crate) struct Group {
     states: Vec<BTreeMap<String, Model>>,
-    ops: Vec<Op>,
+    operations: Vec<Operation>,
     seen: Vec<State>,
 }
 
 impl Group {
-    pub(crate) fn new(ops: &[Op]) -> Group {
+    pub(crate) fn new(operations: &[Operation]) -> Group {
         let mut now: BTreeMap<String, Model> = BTreeMap::new();
         let mut states = vec![now.clone()];
-        for op in ops {
-            match op {
-                Op::Create { name } => {
+        for operation in operations {
+            match operation {
+                Operation::Create { name } => {
                     assert!(now.insert(name.clone(), Model::default()).is_none());
                 }
-                Op::Write {
+                Operation::Write {
                     name,
                     block,
                     count,
@@ -379,21 +382,21 @@ impl Group {
                     for b in *block..block + count {
                         m.blocks.insert(b, *tag);
                     }
-                    m.size = m.size.max((block + count) * BLOCK);
+                    m.size_bytes = m.size_bytes.max((block + count) * BLOCK);
                 }
-                Op::Truncate { name, blocks } => {
+                Operation::Truncate { name, blocks } => {
                     let m = now.get_mut(name).unwrap();
-                    m.size = blocks * BLOCK;
+                    m.size_bytes = blocks * BLOCK;
                     m.blocks.retain(|b, _| *b < *blocks);
                 }
-                Op::Rename { from, to } => {
+                Operation::Rename { from, to } => {
                     let m = now.remove(from).unwrap();
                     now.insert(to.clone(), m);
                 }
-                Op::Unlink { name } => {
+                Operation::Unlink { name } => {
                     now.remove(name).unwrap();
                 }
-                Op::Fsync { .. } | Op::Sync => {}
+                Operation::Fsync { .. } | Operation::Sync => {}
             }
             states.push(now.clone());
         }
@@ -403,7 +406,7 @@ impl Group {
             .collect();
         Group {
             states,
-            ops: ops.to_vec(),
+            operations: operations.to_vec(),
             seen,
         }
     }
@@ -413,23 +416,23 @@ impl Group {
     ///
     /// A write caught in flight leaves its file between the old state and the new: each sector of
     /// a block it writes holds the old or the new tag; blocks it does not write keep the old tags;
-    /// the size is between the old and the new. Below the old size that is all; above it, every
+    /// the size_bytes is between the old and the new. Below the old size_bytes that is all; above it, every
     /// sector must hold the new tag, except that one block may end in zeros (the block the cut
-    /// tore) and, once the size is the new one, any block may be all zeros (allocated, not yet
-    /// written: with delayed allocation the commit that carries the new size and the new
+    /// tore) and, once the size_bytes is the new one, any block may be all zeros (allocated, not yet
+    /// written: with delayed allocation the commit that carries the new size_bytes and the new
     /// unwritten extents can land before the data, and an unwritten extent reads as zeros). Old bytes, or tags other than the new one,
-    /// anywhere else above the old size are data nobody wrote there.
+    /// anywhere else above the old size_bytes are data nobody wrote there.
     pub(crate) fn place(&self, got: &State) -> Option<(usize, bool)> {
         if let Some(p) = self.seen.iter().position(|s| s == got) {
             return Some((p, false));
         }
-        for (p, op) in self.ops.iter().enumerate() {
-            let Op::Write {
+        for (p, operation) in self.operations.iter().enumerate() {
+            let Operation::Write {
                 name,
                 block,
                 count,
                 tag,
-            } = op
+            } = operation
             else {
                 continue;
             };
@@ -446,16 +449,18 @@ impl Group {
             }
             let old = &self.states[p][name];
             let file = &got[name];
-            let new_size = self.states[p + 1][name].size;
-            if file.size < old.size.min(new_size) || file.size > old.size.max(new_size) {
+            let new_size = self.states[p + 1][name].size_bytes;
+            if file.size_bytes < old.size_bytes.min(new_size)
+                || file.size_bytes > old.size_bytes.max(new_size)
+            {
                 continue;
             }
-            if in_flight(
+            if is_in_flight(
                 file,
                 old,
                 *block..block + count,
                 *tag,
-                file.size == new_size,
+                file.size_bytes == new_size,
             ) {
                 return Some((p, true));
             }
@@ -464,7 +469,7 @@ impl Group {
     }
 
     /// The state after some operation that the files as read are closest to, for a report line.
-    /// Closeness is the number of files that differ, then the number of blocks and bytes of size
+    /// Closeness is the number of files that differ, then the number of blocks and bytes of size_bytes
     /// that differ, so equal counts of files no longer name the first state every time.
     pub(crate) fn nearest(&self, got: &State) -> String {
         let (p, d, _) = self
@@ -479,9 +484,9 @@ impl Group {
 }
 
 /// How far `got` is from `want`: per file, the blocks whose tags differ plus the difference in
-/// size in blocks, and every file only one of them holds counts as its whole size in blocks.
+/// size_bytes in blocks, and every file only one of them holds counts as its whole size_bytes in blocks.
 fn distance(got: &State, want: &State) -> u64 {
-    let blocks = |f: &File| f.size.div_ceil(BLOCK);
+    let blocks = |f: &File| f.size_bytes.div_ceil(BLOCK);
     let mut apart = 0;
     for (name, f) in got {
         match want.get(name) {
@@ -505,7 +510,7 @@ fn distance(got: &State, want: &State) -> u64 {
     apart
 }
 
-fn in_flight(
+fn is_in_flight(
     file: &File,
     old: &Model,
     range: std::ops::Range<u64>,
@@ -513,7 +518,7 @@ fn in_flight(
     unwritten: bool,
 ) -> bool {
     let mut torn = false;
-    let last = file.size.div_ceil(BLOCK);
+    let last = file.size_bytes.div_ceil(BLOCK);
     let mut blocks: Vec<u64> = file.blocks.keys().copied().collect();
     blocks.extend(range.clone().filter(|b| *b < last));
     blocks.extend(old.blocks.keys().copied().filter(|b| *b < last));
@@ -528,7 +533,7 @@ fn in_flight(
             }
             continue;
         }
-        if b * BLOCK < old.size {
+        if b * BLOCK < old.size_bytes {
             if got.iter().any(|t| *t != was && *t != tag) {
                 return false;
             }
@@ -565,14 +570,14 @@ fn differences(got: &State, want: &State) -> Vec<String> {
                             .map(|b| format!("block {b} is zeros"))
                     })
                     .unwrap_or_default();
-                let size = if f.size == w.size {
+                let size_bytes = if f.size_bytes == w.size_bytes {
                     String::new()
                 } else {
-                    format!(" is {} bytes, not {}", f.size, w.size)
+                    format!(" is {} bytes, not {}", f.size_bytes, w.size_bytes)
                 };
                 out.push(format!(
-                    "{name}{size}{}{at}",
-                    if at.is_empty() || size.is_empty() {
+                    "{name}{size_bytes}{}{at}",
+                    if at.is_empty() || size_bytes.is_empty() {
                         " "
                     } else {
                         ", "
@@ -587,7 +592,7 @@ fn differences(got: &State, want: &State) -> Vec<String> {
     out
 }
 
-/// One reported file as a report line's fields: `<size> <block>:<tags>;...`, with `-` for no
+/// One reported file as a report line's fields: `<size_bytes> <block>:<tags>;...`, with `-` for no
 /// blocks and a block's tags one hexadecimal number when all its sectors agree.
 pub(crate) fn format_file(f: &File) -> String {
     let blocks: Vec<String> = f
@@ -604,7 +609,7 @@ pub(crate) fn format_file(f: &File) -> String {
         .collect();
     format!(
         "{} {}",
-        f.size,
+        f.size_bytes,
         if blocks.is_empty() {
             "-".to_string()
         } else {
@@ -613,9 +618,9 @@ pub(crate) fn format_file(f: &File) -> String {
     )
 }
 
-pub(crate) fn parse_file(size: &str, blocks: &str) -> File {
+pub(crate) fn parse_file(size_bytes: &str, blocks: &str) -> File {
     let mut f = File {
-        size: size.parse().unwrap(),
+        size_bytes: size_bytes.parse().unwrap(),
         blocks: BTreeMap::new(),
     };
     if blocks != "-" {
@@ -653,10 +658,10 @@ mod tests {
     /// A group with one file that a write of eight blocks extends from nothing, as a log does.
     fn extending_group() -> Group {
         Group::new(&[
-            Op::Create {
+            Operation::Create {
                 name: "g0-log".into(),
             },
-            Op::Write {
+            Operation::Write {
                 name: "g0-log".into(),
                 block: 0,
                 count: 8,
@@ -668,13 +673,13 @@ mod tests {
     #[test]
     fn a_write_that_grew_a_file_may_read_zeros_where_it_is_not_yet_written() {
         let g = extending_group();
-        // The commit with the new size landed; the data did not: the whole range reads as zeros.
+        // The commit with the new size_bytes landed; the data did not: the whole range reads as zeros.
         let mut got = g.seen[1].clone();
-        got.get_mut("g0-log").unwrap().size = 8 * BLOCK;
+        got.get_mut("g0-log").unwrap().size_bytes = 8 * BLOCK;
         assert_eq!(g.place(&got), Some((1, true)));
-        // A size short of the new one has no unwritten extents to explain the zeros.
+        // A size_bytes short of the new one has no unwritten extents to explain the zeros.
         let mut short = g.seen[1].clone();
-        short.get_mut("g0-log").unwrap().size = 4 * BLOCK;
+        short.get_mut("g0-log").unwrap().size_bytes = 4 * BLOCK;
         assert_eq!(g.place(&short), None);
         // The first four blocks landed, the next four did not.
         let log = got.get_mut("g0-log").unwrap();
@@ -689,7 +694,7 @@ mod tests {
         let g = extending_group();
         let mut got = g.seen[1].clone();
         let log = got.get_mut("g0-log").unwrap();
-        log.size = 8 * BLOCK;
+        log.size_bytes = 8 * BLOCK;
         log.blocks.insert(2, [9; SECTORS]);
         assert_eq!(g.place(&got), None);
     }
@@ -710,8 +715,8 @@ mod tests {
 
     #[test]
     fn a_rename_over_a_half_written_file_is_not_a_state() {
-        let ops = groups("delalloc", None).remove(0);
-        let g = Group::new(&ops);
+        let operations = groups("delalloc", None).remove(0);
+        let g = Group::new(&operations);
         // After the first rename and the sync that follows it (the same state).
         let mut got = g.seen[7].clone();
         assert_eq!(g.place(&got), Some((6, false)));

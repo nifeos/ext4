@@ -14,7 +14,7 @@ use crate::{BAD_HANDLE, COMMIT_INTERVAL_NANOSECONDS, INPUT_OUTPUT_ERROR};
 const ROOT: u64 = file_system::ROOT;
 
 /// One second, in the clock's nanoseconds.
-const SECOND: u64 = 1_000_000_000;
+const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
 
 /// A writable server whose clock reads `now`.
 fn writable_at(now: u64) -> Client {
@@ -39,12 +39,12 @@ fn write(c: &mut Client, handle: u64, data: &[u8]) -> i64 {
 
 #[test]
 fn a_write_and_then_five_idle_seconds_is_committed() {
-    let start = 100 * SECOND;
+    let start = 100 * NANOSECONDS_PER_SECOND;
     let mut c = writable_at(start);
     let h = create(&mut c, b"log");
     assert_eq!(write(&mut c, h, b"entry"), 5);
     let deadline = start + COMMIT_INTERVAL_NANOSECONDS;
-    assert_eq!(COMMIT_INTERVAL_NANOSECONDS, 5 * SECOND);
+    assert_eq!(COMMIT_INTERVAL_NANOSECONDS, 5 * NANOSECONDS_PER_SECOND);
     assert_eq!(c.server.commit_deadline(), Some(deadline));
     // A nanosecond early, nothing is committed.
     assert_eq!(c.server.commit_if_due(deadline - 1), Ok(false));
@@ -54,13 +54,17 @@ fn a_write_and_then_five_idle_seconds_is_committed() {
     assert_eq!(c.server.volume().syncs, 1);
     assert_eq!(c.server.commit_deadline(), None);
     // A late or repeated firing commits nothing more.
-    assert_eq!(c.server.commit_if_due(deadline + 60 * SECOND), Ok(false));
+    assert_eq!(
+        c.server
+            .commit_if_due(deadline + 60 * NANOSECONDS_PER_SECOND),
+        Ok(false)
+    );
     assert_eq!(c.server.volume().syncs, 1);
 }
 
 #[test]
 fn an_idle_server_arms_no_timer() {
-    let mut c = writable_at(7 * SECOND);
+    let mut c = writable_at(7 * NANOSECONDS_PER_SECOND);
     assert_eq!(c.server.commit_deadline(), None);
     // Reads change nothing.
     let file = c
@@ -116,18 +120,19 @@ fn an_idle_server_arms_no_timer() {
 
 #[test]
 fn sync_still_commits_at_once_and_clears_the_deadline() {
-    let mut c = writable_at(SECOND);
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"segment");
     assert_eq!(write(&mut c, h, b"data"), 4);
     assert!(c.server.commit_deadline().is_some());
     // One second later, well short of the deadline, SYNC commits on the spot.
-    c.now = 2 * SECOND;
+    c.now = 2 * NANOSECONDS_PER_SECOND;
     assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     assert_eq!(c.server.volume().syncs, 1);
     // Nothing is uncommitted, so the loop cancels its timer and the old deadline commits nothing.
     assert_eq!(c.server.commit_deadline(), None);
     assert_eq!(
-        c.server.commit_if_due(SECOND + COMMIT_INTERVAL_NANOSECONDS),
+        c.server
+            .commit_if_due(NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS),
         Ok(false)
     );
     assert_eq!(c.server.volume().syncs, 1);
@@ -138,22 +143,22 @@ fn sync_still_commits_at_once_and_clears_the_deadline() {
 
 #[test]
 fn the_deadline_is_the_oldest_changes() {
-    let mut c = writable_at(10 * SECOND);
+    let mut c = writable_at(10 * NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"a");
-    let deadline = 10 * SECOND + COMMIT_INTERVAL_NANOSECONDS;
+    let deadline = 10 * NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS;
     // Changes that follow within the interval keep the first one's deadline.
     for later in [11, 13, 14] {
-        c.now = later * SECOND;
+        c.now = later * NANOSECONDS_PER_SECOND;
         assert_eq!(write(&mut c, h, b"more"), 4);
         assert_eq!(c.server.commit_deadline(), Some(deadline));
     }
     assert_eq!(c.server.commit_if_due(deadline), Ok(true));
     // The first change after that commit starts a new interval from its own time.
-    c.now = 20 * SECOND;
+    c.now = 20 * NANOSECONDS_PER_SECOND;
     assert_eq!(write(&mut c, h, b"again"), 5);
     assert_eq!(
         c.server.commit_deadline(),
-        Some(20 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+        Some(20 * NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
 
@@ -177,29 +182,29 @@ fn a_close_that_releases_a_file_starts_the_clock() {
     assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     assert_eq!(c.server.commit_deadline(), None);
     // CLOSE is not a mutating verb, but closing the last handle reclaims the file on the volume.
-    c.now = 3 * SECOND;
+    c.now = 3 * NANOSECONDS_PER_SECOND;
     assert_eq!(c.call(file_system::Operation::CLOSE, h as u64, 0, 0).0, 0);
     assert_eq!(c.server.volume().released, [4]);
     assert_eq!(
         c.server.commit_deadline(),
-        Some(3 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+        Some(3 * NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
 
 #[test]
 fn a_refused_change_starts_the_clock() {
-    let mut c = writable_at(SECOND);
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"big");
     assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     // The volume refuses this TRUNCATE; a refusal part of the way through could leave a change.
-    c.now = 2 * SECOND;
+    c.now = 2 * NANOSECONDS_PER_SECOND;
     assert_eq!(
         c.call(file_system::Operation::TRUNCATE, h, 0, 1 << 30).0,
         error_word(crate::FILE_TOO_LARGE)
     );
     assert_eq!(
         c.server.commit_deadline(),
-        Some(2 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+        Some(2 * NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
 
@@ -210,7 +215,7 @@ fn a_failed_commit_keeps_the_work_and_waits_a_whole_interval() {
     assert_eq!(write(&mut c, h, b"x"), 1);
     c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
     let first = COMMIT_INTERVAL_NANOSECONDS;
-    let late = first + 2 * SECOND;
+    let late = first + 2 * NANOSECONDS_PER_SECOND;
     assert_eq!(c.server.commit_if_due(late), Err(INPUT_OUTPUT_ERROR));
     assert_eq!(
         c.server.commit_deadline(),
@@ -236,7 +241,7 @@ fn committed(c: &mut Client, operation: file_system::Operation, handle: u64, len
 
 #[test]
 fn a_committed_write_is_in_the_journal_before_its_reply() {
-    let mut c = writable_at(SECOND);
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
     c.window[..3].copy_from_slice(b"new");
     let h = committed(&mut c, file_system::Operation::CREATE, ROOT, 3);
     assert!(h > 0, "CREATE answered {h}");
@@ -256,7 +261,7 @@ fn a_committed_write_is_in_the_journal_before_its_reply() {
 
 #[test]
 fn a_refused_commit_answers_the_error_and_keeps_the_work() {
-    let mut c = writable_at(SECOND);
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"f");
     assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
@@ -267,13 +272,13 @@ fn a_refused_commit_answers_the_error_and_keeps_the_work() {
     );
     assert_eq!(
         c.server.commit_deadline(),
-        Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
+        Some(NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
 
 #[test]
 fn a_request_that_changes_nothing_after_a_refused_commit_gets_its_own_answer() {
-    let mut c = writable_at(SECOND);
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"f");
     assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
@@ -286,7 +291,7 @@ fn a_request_that_changes_nothing_after_a_refused_commit_gets_its_own_answer() {
     assert!(committed(&mut c, file_system::Operation::READDIR, ROOT, 4096) > 0);
     assert_eq!(
         c.server.commit_deadline(),
-        Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
+        Some(NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
 
@@ -297,7 +302,7 @@ fn a_refused_commit_answers_the_code_the_volume_raised() {
         moho_abi::service_error::Code::StorageFull,
         INPUT_OUTPUT_ERROR,
     ] {
-        let mut c = writable_at(SECOND);
+        let mut c = writable_at(NANOSECONDS_PER_SECOND);
         let h = create(&mut c, b"f");
         assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
         c.server.volume_mut().sync_error = Some(raised);

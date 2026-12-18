@@ -1,6 +1,6 @@
-//! Each program links against the linker script every EL0 program uses, the `link.ld` that
-//! `user_mode_runtime` delivers, so the loader finds it inside the image band of the address-space
-//! map (milestone 206 (a program image has under 896 KiB)).
+//! Each program links against the linker script every user-mode program uses, the `link.ld`
+//! that `user_mode_runtime` delivers, so the loader finds it inside the image band of the
+//! address-space map (a program image has under 896 KiB).
 
 fn main() {
     for bin in ["ext4_server_program", "ext4_formatter"] {

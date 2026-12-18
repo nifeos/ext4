@@ -31,3 +31,18 @@ pub fn hex(bytes: &[u8]) -> String {
 pub fn hex_or_text(p: &[u8]) -> String {
     String::from_utf8(p.to_vec()).unwrap_or_else(|_| hex(p))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_manifest_fields_match_the_reference_format() {
+        assert_eq!(fnv(b""), 0xcbf29ce484222325);
+        assert_eq!(fnv(b"a"), 0xaf63dc4c8601ec8c);
+        assert_eq!(hex(&[0, 15, 255]), "000fff");
+        assert_eq!(hex_or_text(b"/plain"), "/plain");
+        assert_eq!(hex_or_text(&[0xff, 0xfe]), "fffe");
+        assert_eq!(namespace(rsext4::XattrNamespace::User), "user.");
+    }
+}

@@ -1,6 +1,6 @@
 //! **What the `ext4_server` fuzz targets share**: the generated ext4 corpus as copy-on-write
 //! templates, a few fuzzer-chosen corruptions of one of them, and `ext4_server::Server` over the
-//! result through the oracle's own `rsext4` adapter (`ext4_oracle_manifest::volume`).
+//! result through the test harness's own `rsext4` adapter (`ext4_oracle_manifest::volume`).
 //!
 //! The corpus is what `ext4-oracle/ext4_oracle/corpus/make-corpus.sh` builds, read from the directory
 //! [`IMAGES_VARIABLE`] names (`script/fuzz` builds it and sets the variable). Each image is 64 MiB
@@ -39,7 +39,7 @@ const MAXIMUM_CORRUPTION_BYTES: usize = 8;
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub struct Template {
-    size: u64,
+    size_bytes: u64,
     blocks: HashMap<u64, Box<[u8; BLOCK]>>,
     /// The stored blocks' indices, sorted: where a corruption may land.
     nonzero: Vec<u64>,
@@ -60,7 +60,7 @@ impl Template {
         let mut nonzero: Vec<u64> = blocks.keys().copied().collect();
         nonzero.sort_unstable();
         Template {
-            size: bytes.len() as u64,
+            size_bytes: bytes.len() as u64,
             blocks,
             nonzero,
         }
@@ -113,7 +113,7 @@ impl BlockDevice for Image {
         index: u64,
         out: &mut [u8; BLOCK],
     ) -> core::result::Result<(), ErrorNumber> {
-        if index.saturating_mul(BLOCK as u64) >= self.template.size {
+        if index.saturating_mul(BLOCK as u64) >= self.template.size_bytes {
             return Err(ext4_server::INPUT_OUTPUT_ERROR);
         }
         match self
@@ -128,7 +128,7 @@ impl BlockDevice for Image {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.template.size
+        self.template.size_bytes
     }
 }
 
@@ -155,7 +155,7 @@ pub fn image(u: &mut Unstructured) -> Result<Image> {
     Ok(Image { template, changed })
 }
 
-/// The server every target drives: `ext4_server` over the oracle's `rsext4` adapter.
+/// The server every target drives: `ext4_server` over the test harness's `rsext4` adapter.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub type Served = Server<Ext4Volume<Image>>;

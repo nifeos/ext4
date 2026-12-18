@@ -5,7 +5,7 @@
 //! `mkfs.ext4` makes and `debugfs` corrupts.
 //!
 //! The server itself never reads a target: `OPEN` answers `ELOOP` on a link before the volume is
-//! asked for its bytes. The oracle's `Volume::read` reaches the target through `rsext4` and must
+//! asked for its bytes. The test harness's `Volume::read` reaches the target through `rsext4` and must
 //! answer `EIO`.
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.

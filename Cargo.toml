@@ -10,6 +10,11 @@ exclude = [
     "ext4-oracle/ext4_oracle_fuzz",
 ]
 
+# The no_std program binaries have their own panic handler; host clippy builds them with the
+# abort strategy so rustc accepts that handler, matching the bare-metal targets.
+[profile.dev]
+panic = "abort"
+
 [profile.release]
 overflow-checks = true
 opt-level = "s"

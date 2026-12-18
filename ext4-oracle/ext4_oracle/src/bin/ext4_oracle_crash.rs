@@ -1,21 +1,19 @@
-//! **Is ext4, as `rsext4` writes it, crash consistent under Linux replay?** The crash sweeps of
-//! milestones 190 (ext4, read and write) and 997 (ext4 through `rsext4` under the crash injector).
+//! **Is ext4, as `rsext4` writes it, crash consistent under Linux replay?** The crash sweeps run
+//! ext4 through `rsext4` under the crash injector.
 //!
 //! Usage: `ext4_oracle_crash <work-directory> <full|quick> [<expected-file>]`
 //!
-//! The workload of milestone 37 (RedoxFS crash consistency) runs once through `rsext4` against a
+//! The `RedoxFS` crash-consistency workload runs once through `rsext4` against a
 //! recording device, with a `sync` after each operation, so every operation is one jbd2 commit.
 //! The device's log of block writes and flushes is then damaged with the model in
 //! `write_log_damage`, the crate RedoxFS's crash test uses, and each damaged image is judged by
 //! e2fsprogs alone: `e2fsck -fy` replays the journal and finishes the orphan cleanup as a kernel
 //! mount does, and must report no other problem, `e2fsck -fn` must then find the volume clean, and a `debugfs` readback of every name the workload touches must equal
 //! the state after some prefix of the workload. `rsext4` never reads a damaged image.
-//!
-//! See nifeos/record:design/roadmap/0997-ext4-through-rsext4-under-the-crash-injector.md.
 
 //! # The sweeps, and the buckets
 //!
-//! Every fault point lands in one of milestone 37's three buckets: **real** (clean, and a state
+//! Every fault point lands in one of three buckets: **real** (clean, and a state
 //! the workload can leave: the state after some prefix of it, or an overwrite caught in place, which
 //! ext4 allows as Linux does, see [`Model`]), **refused** (Linux detected damage: `e2fsck -fy` repaired or
 //! could not repair something, `e2fsck -fn` found the repaired volume unclean, or `debugfs` could
@@ -37,17 +35,17 @@
 //! the power-cut sweep's ordering ones, which need every point.
 //!
 //! The program prints one line per sweep, `<sweep>\t<points>\t<real>\t<of real, in place>\t<refused>
-//! \t<wrong>`, then one `FAIL` line per point an assertion refuses. Given an expected file it exits
+//! \t<wrong>`, then one failure line per point an assertion refuses. Given an expected file it exits
 //! 1 unless its output equals that file's lines (`#` lines are comments), so a known finding is
 //! written down there, with the issue that tracks it, and any change shows; without one, it exits 1
-//! on any `FAIL` line. `EXT4_ORACLE_CRASH_CUT=3,7` also writes the images of those power cuts to the
+//! on any failure line. `EXT4_ORACLE_CRASH_CUT=3,7` also writes the images of those power cuts to the
 //! work directory as `cut-<n>.img`, and `EXT4_ORACLE_CRASH_LOG=1` prints the device's log, for a
 //! reproducer.
 
 //! # BUGS
 //!
 //! - The judge is e2fsprogs, not a Linux kernel mount: a mount in a virtual machine would be the
-//!   stronger judge, and it does not fit the oracle job's time budget.
+//!   stronger judge, and it does not fit the test job's time budget.
 //! - The reordering is sampled ([`ORDERS`] orders per interval), not exhaustive.
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps. calef names
@@ -147,7 +145,7 @@ impl Clock for FixedClock {
 
 const CONTEXT: MutationContext = MutationContext::new(0, 0, 0, 0);
 
-/// A tagged, position-dependent payload, as milestone 37's: a stale, shifted or misplaced block
+/// A tagged, position-dependent payload, as the crash workload's: a stale, shifted or misplaced block
 /// cannot match one by accident.
 fn tagged(tag: u8, length: usize) -> Vec<u8> {
     let mut v = vec![0u8; length];
@@ -166,7 +164,8 @@ fn tagged(tag: u8, length: usize) -> Vec<u8> {
 const MOTD: &[u8] = b"rsext4 wrote this volume and e2fsprogs judges it\n";
 const PLACEHOLDER: &[u8] = b"(placeholder overwritten by the crash test)";
 
-/// Make the pristine image with `mke2fs -d`, as the corpus does: fixed UUID, hash seed and time.
+/// Make the pristine image with `mke2fs -d`, as the corpus does: fixed universally unique identifier
+/// (UUID), hash seed and time.
 fn make_image(work: &Path, journal: bool) -> Vec<u8> {
     let tree = work.join(if journal { "tree" } else { "tree-nojournal" });
     let image = work.join(if journal {
@@ -180,9 +179,9 @@ fn make_image(work: &Path, journal: bool) -> Vec<u8> {
     fs::write(tree.join("scratch"), PLACEHOLDER).unwrap();
     // The ext4 stanza e2fsprogs 1.47 ships, as the corpus's default profile, through a config that
     // defines the type and nothing else, so no host stanza adds to it.
-    let config = work.join("mke2fs.conf");
+    let configuration = work.join("mke2fs.conf");
     fs::write(
-        &config,
+        &configuration,
         "[defaults]\n\tbase_features = ^has_journal\n[fs_types]\n\text4 = {\n\t\tinode_size = 256\n\t}\n\tsmall = {\n\t\tinode_size = 256\n\t}\n",
     )
     .unwrap();
@@ -197,7 +196,7 @@ fn make_image(work: &Path, journal: bool) -> Vec<u8> {
     );
     let _ = fs::remove_file(&image);
     let status = Command::new("mke2fs")
-        .env("MKE2FS_CONFIG", &config)
+        .env("MKE2FS_CONFIG", &configuration)
         .env("SOURCE_DATE_EPOCH", EPOCH.to_string())
         .env("E2FSPROGS_FAKE_TIME", EPOCH.to_string())
         .args([
@@ -426,7 +425,7 @@ fn attribute_operations(fs: &mut Volume, h: InodeNumber, model: &mut Expected) {
     model.done(|s| set_attribute(s, "user.DOSATTRIB", None));
 }
 
-/// The workload of milestone 37, on ext4 through `rsext4`, with a `sync` after each operation.
+/// The crash workload, on ext4 through `rsext4`, with a `sync` after each operation.
 /// The states are the model's, written down from what each operation does, never read back from
 /// `rsext4`.
 fn record(pristine: Vec<u8>) -> Recorded {
@@ -695,7 +694,7 @@ fn judge_all(
 }
 
 /// Keep a point in `quick` mode: one in [`QUICK_STRIDE`], chosen by a fixed seed per sweep.
-fn kept(quick: bool, sweep: &str, index: usize) -> bool {
+fn is_kept(quick: bool, sweep: &str, index: usize) -> bool {
     if !quick {
         return true;
     }
@@ -835,7 +834,7 @@ fn debugging_aids(run: &Recorded, work: &Path) {
 fn power_cut(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
     let n = run.writes.len();
     let points: Vec<Point> = (1..=n)
-        .filter(|&landed| kept(quick, "power-cut", landed))
+        .filter(|&landed| is_kept(quick, "power-cut", landed))
         .map(|landed| Point {
             label: format!("cut after write {landed} of {n}"),
             kind: PointKind::Damage(Damage::Cut { landed }),
@@ -874,7 +873,7 @@ fn torn_cut(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
     let mut points = Vec::new();
     for bytes in [8usize, 512, BLOCK / 2, BLOCK - 8] {
         for landed in 1..=n {
-            if kept(quick, "torn-cut", bytes * n + landed) {
+            if is_kept(quick, "torn-cut", bytes * n + landed) {
                 points.push(Point {
                     label: format!("cut tearing write {landed} of {n} at {bytes} bytes"),
                     kind: PointKind::Damage(Damage::TornCut { landed, bytes }),
@@ -927,7 +926,7 @@ fn lying(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
             bytes: BLOCK / 2,
         };
         for (damage, key) in [(dropped, 2 * index), (torn, 2 * index + 1)] {
-            if kept(quick, "lying", key) {
+            if is_kept(quick, "lying", key) {
                 points.push(Point {
                     label: format!("{damage:?}"),
                     kind: PointKind::Damage(damage),
@@ -955,7 +954,7 @@ fn control(work: &Path, quick: bool) -> (usize, Tally) {
     let run = record(make_image(work, false));
     let n = run.writes.len();
     let points: Vec<Point> = (1..=n)
-        .filter(|&landed| kept(quick, "control", landed))
+        .filter(|&landed| is_kept(quick, "control", landed))
         .map(|landed| Point {
             label: format!("no-journal cut after write {landed} of {n}"),
             kind: PointKind::Damage(Damage::Cut { landed }),

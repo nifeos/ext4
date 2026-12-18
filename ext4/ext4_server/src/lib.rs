@@ -1,5 +1,5 @@
 #![doc = include_str!("lib.md")]
-//! Name: provisional (milestone 190 phase 1's lane). The crate, [`Server`], [`Volume`],
+//! Name: provisional. The crate, [`Server`], [`Volume`],
 //! [`Sectors`], [`BlockDevice`] and every public item below are the lane's proposals; calef names
 //! crates, modules and public functions.
 

@@ -10,6 +10,7 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use ext4_server::{BlockDevice, CommitTimer, ErrorNumber, INPUT_OUTPUT_ERROR, Server, TimerChange};
+use ext4_server_program::inject;
 use moho_abi::service_error::{Code, Decoded};
 use moho_abi::{block, file_system};
 use user_mode_runtime::{
@@ -19,8 +20,8 @@ use user_mode_runtime::{
 
 // **This server enforces subtree grants itself**: `ext4_server` checks every walk through
 // `subtree_scope::walk` and every handle through `subtree_scope::admit`, as `redoxfs_server` does,
-// so the progenitor gives its clients a bound badge rather than a caretaker. `helpers/packages.py`
-// checks that the `ext4` package declares it.
+// so the progenitor gives its clients a bound badge rather than a caretaker. The package check
+// confirms that the `ext4` package declares it.
 capability_manifest_note::carry_subtree_grants!(capability_manifest_note::Scope::SubtreeScope);
 
 /// Capability table slots, by convention with `spawn_fs_server`.
@@ -47,8 +48,8 @@ const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
 /// other spawner does. On that order the program unmounts the volume, which commits the journal and
 /// leaves the file system clean for `e2fsck -fn`, says how that went on the readiness endpoint, and
 /// exits. A client of the contract always `CALL`s, so no request of the contract can mean it. On
-/// every other boot such a message is dropped unanswered; a shipped store stops as milestone 853
-/// (orderly shutdown closes the sync window) says, on a channel the starter holds.
+/// every other boot such a message is dropped unanswered; a shipped store stops as the orderly
+/// shutdown rule (which closes the sync window) says, on a channel the starter holds.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
 pub const STOP_ON_SEND: u64 = 0x0E40_5709;
@@ -58,63 +59,6 @@ pub const STOP_ON_SEND: u64 = 0x0E40_5709;
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub const CUT: u64 = 0x0C07_DEAD;
-
-/// The crash injector, armed by a non-zero first START argument other than [`STOP_ON_SEND`] and
-/// inert otherwise, under the rules `redoxfs_server`'s follows, from milestone 37 (prove RedoxFS's
-/// crash consistency). The program dies inside the `WRITE` request the first argument counts, from
-/// 1, after letting through as many block writes in it as the second argument says, laying the
-/// first bytes of the last one, as many as the third argument says, over the old block. It sends
-/// [`CUT`] on the readiness endpoint and traps. Zero, on every boot but a test's, leaves it inert.
-/// `system_initializer`'s restart probe passes `[2, 1, 2048]`.
-mod inject {
-    use core::sync::atomic::{AtomicU64, Ordering};
-
-    /// Which `WRITE` request to die in, from 1. Zero means never.
-    ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-    pub static AT_WRITE: AtomicU64 = AtomicU64::new(0);
-    /// Block writes to allow inside that request before dying.
-    ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-    pub static AFTER_BLOCKS: AtomicU64 = AtomicU64::new(0);
-    /// Bytes of the final block that reach the disk (0 means the write never happens).
-    ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-    pub static TEAR_BYTES: AtomicU64 = AtomicU64::new(0);
-    static WRITES_SEEN: AtomicU64 = AtomicU64::new(0);
-    static BLOCKS: AtomicU64 = AtomicU64::new(0);
-    static ARMED: AtomicU64 = AtomicU64::new(0);
-
-    /// The serve loop begins a `WRITE`: arm the injector if this is the one.
-    ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-    pub fn note_write() {
-        let at = AT_WRITE.load(Ordering::Relaxed);
-        if at != 0 && WRITES_SEEN.fetch_add(1, Ordering::Relaxed) + 1 == at {
-            ARMED.store(1, Ordering::Relaxed);
-        }
-    }
-
-    /// Whether this `WRITE` is the one to die in, so its block writes go one at a time and each
-    /// passes [`tear_now`].
-    ///
-    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
-    pub fn is_armed() -> bool {
-        ARMED.load(Ordering::Relaxed) != 0
-    }
-
-    /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
-    ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-    pub fn tear_now() -> Option<usize> {
-        if ARMED.load(Ordering::Relaxed) == 0 {
-            return None;
-        }
-        let n = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
-        (n == AFTER_BLOCKS.load(Ordering::Relaxed))
-            .then(|| TEAR_BYTES.load(Ordering::Relaxed) as usize)
-    }
-}
 
 /// The readiness word when `rsext4` refused the volume: nothing is served. This and the two words
 /// below are `file_system_fixture::ext4_leg`'s, for the reason [`STOP_ON_SEND`] is.
@@ -162,11 +106,11 @@ static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRe
 
 /// The block service as the server's device: the size asked once, at the start, since
 /// [`BlockDevice::size_bytes`] cannot ask.
-struct IpcBlocks {
-    size: u64,
+struct InterProcessCommunicationBlocks {
+    device_size_bytes: u64,
 }
 
-impl IpcBlocks {
+impl InterProcessCommunicationBlocks {
     /// One block-service `CALL` for one block; the reply's first word, negative for an errno.
     fn call(operation: block::Operation, index: u64) -> i64 {
         Self::call_blocks(operation, index, 1)
@@ -192,7 +136,7 @@ impl IpcBlocks {
     }
 }
 
-impl BlockDevice for IpcBlocks {
+impl BlockDevice for InterProcessCommunicationBlocks {
     fn read_block(
         &mut self,
         index: u64,
@@ -208,7 +152,7 @@ impl BlockDevice for IpcBlocks {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.size
+        self.device_size_bytes
     }
 
     fn write_block(
@@ -266,9 +210,7 @@ impl BlockDevice for IpcBlocks {
             return Err(INPUT_OUTPUT_ERROR);
         }
         if inject::is_armed() {
-            for (index, chunk) in (first..).zip(data.chunks_exact(block::BLOCK_BYTES)) {
-                let chunk: &[u8; block::BLOCK_BYTES] =
-                    chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;
+            for (index, chunk) in (first..).zip(data.as_chunks::<{ block::BLOCK_BYTES }>().0) {
                 self.write_block(index, chunk)?;
             }
             return Ok(());
@@ -326,7 +268,7 @@ struct GrantedClock {
 
 impl rsext4_volume::WallClock for GrantedClock {
     fn wall_nanoseconds(&self) -> Option<u64> {
-        const SECOND: u64 = 1_000_000_000;
+        const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
         // One thread serves every request, so a load and a store are not raced.
         let last = self.last.load(Ordering::Relaxed);
         let stamp = match self
@@ -335,8 +277,8 @@ impl rsext4_volume::WallClock for GrantedClock {
             .and_then(|clock| clock.wall_nanoseconds())
         {
             Some(reading) => reading.max(last.saturating_add(1)),
-            None if last == 0 => rsext4_volume::FIXED_SECONDS * SECOND,
-            None => last.saturating_add(SECOND),
+            None if last == 0 => rsext4_volume::FIXED_SECONDS * NANOSECONDS_PER_SECOND,
+            None => last.saturating_add(NANOSECONDS_PER_SECOND),
         };
         self.last.store(stamp, Ordering::Relaxed);
         Some(stamp)
@@ -416,7 +358,7 @@ fn follow_deadline(wake_up: (u64, u64), commit_timer: &mut CommitTimer, deadline
 
 user_mode_runtime::program_entry!(start);
 
-fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
+fn start(start_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
     user_mode_runtime::require(
         HEAP.initialize(
             MEMORY_REGION,
@@ -425,16 +367,25 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
         )
         .is_ok(),
     );
-    let stop_on_send = first_argument == STOP_ON_SEND;
+    let stop_on_send = start_argument == STOP_ON_SEND;
     if !stop_on_send {
         use core::sync::atomic::Ordering;
-        inject::AT_WRITE.store(first_argument, Ordering::Relaxed);
+        inject::AT_WRITE.store(start_argument, Ordering::Relaxed);
         inject::AFTER_BLOCKS.store(crash_after_blocks, Ordering::Relaxed);
         inject::TEAR_BYTES.store(crash_tear_bytes, Ordering::Relaxed);
     }
-    let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
-    let mounted = size
-        .map(|size| rsext4_volume::mount_writable_with_clock(IpcBlocks { size }, granted_clock()));
+    let size = InterProcessCommunicationBlocks::result(InterProcessCommunicationBlocks::call(
+        block::Operation::GET_SIZE_BYTES,
+        0,
+    ));
+    let mounted = size.map(|size| {
+        rsext4_volume::mount_writable_with_clock(
+            InterProcessCommunicationBlocks {
+                device_size_bytes: size,
+            },
+            granted_clock(),
+        )
+    });
     let mut volume = match mounted {
         Ok(Ok(volume)) => volume,
         _ => {

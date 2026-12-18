@@ -184,7 +184,7 @@ struct Drawn {
     handle: u64,
     name: Vec<u8>,
     w1: u64,
-    len: u64,
+    length_bytes: u64,
 }
 
 fn draw(u: &mut Unstructured, held: &BTreeSet<u64>, closed: &BTreeSet<u64>) -> Result<Drawn> {
@@ -225,7 +225,7 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>, closed: &BTreeSet<u64>) -> R
         handle,
         name,
         w1,
-        len,
+        length_bytes: len,
     })
 }
 

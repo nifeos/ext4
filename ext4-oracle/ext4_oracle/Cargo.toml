@@ -1,21 +1,19 @@
-# Its own lockfile keeps `rsext4` below and the oracle's dependencies out of any shipped
-# program's graph. # Its own lockfile keeps `rsext4` below and the oracle's dependencies out of the graph any
-# shipped program is built from. `script/supply-chain` finds
-# that lockfile on its own and runs cargo-deny over it; deny.toml's `wrappers` entry refuses
-# `rsext4` in any graph where something other than the named wrappers depends on it, and the
-# package-boundary rule refuses a link to this crate from anything outside a test package
-# (packages/ext4-oracle.package.toml).
-# `script/fmt` reaches it by --manifest-path; the CI job `ext4 read oracle` builds, lints and runs it
-# on aarch64, riscv64 and x86_64.
-# Name: provisional. It is the oracle of milestone 190 (ext4, read and write), and the directory
-# already carried the name. calef names things.
+# This crate is the ext4 read-and-write test harness: it compares the server and `rsext4` against
+# `debugfs` and `e2fsck` over generated images. It depends on `rsext4` directly and on the server
+# through `ext4_server` and its adapter.
 [package]
 name = "ext4_oracle"
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/ext4"
 publish = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
 
 # The manifest fields both readers print, and the CRC32C path every binary takes, in one place:
 # the three binaries link it, so none carries a copy.
@@ -26,9 +24,9 @@ path = "src/lib.rs"
 # The implementation under test, adopted as the ext4 server's implementation (record#420, ruled
 # 2026-12-04 UTC) and taken here directly so the oracle reads with it. Taken from
 # partsfoundry/rsext4, the fork that carries nifeos's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
-# by `rev` under §305 (git dependencies are allowed on `nifeos/*` only, pinned to a landed
-# commit), because the four expected files (`expected.txt`, `write-expected.txt` and their
-# `server-` twins) describe what that commit reads and writes; a bump re-measures them.
+# by `rev` to a landed commit, because the four expected files (`expected.txt`,
+# `write-expected.txt` and their `server-` twins) describe what that commit reads and writes; a
+# bump re-measures them.
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]
