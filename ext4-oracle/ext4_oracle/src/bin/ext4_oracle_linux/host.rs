@@ -60,20 +60,21 @@ fn find(name: &str) -> PathBuf {
 /// The modules the sweep's guest loads: btrfs, which a distribution kernel builds as a module.
 pub(super) const MODULES: [&str; 1] = ["btrfs"];
 
-/// The bounded-QEMU wrapper a boot runs under: `QEMU_BOUNDED`, or `helpers/qemu-bounded.sh` under
-/// the working directory, which is the checkout that runs this binary.
+/// The bounded-QEMU wrapper a boot runs under, named by `QEMU_BOUNDED`.
 ///
 /// The wrapper kills QEMU when the bound expires, which a boot cannot do with a timer of its own,
-/// because QEMU installs a handler for `SIGALRM` and swallows it. This path used to be written
-/// relative to this file, and once the binary moved into its own repository that path named
-/// nothing: every boot returned an empty console, and the reader said only that it had no report.
-/// Refusing here names the variable and the file instead.
+/// because QEMU installs a handler for `SIGALRM` and swallows it. The variable is required rather
+/// than defaulted to a path, because the harness that runs this binary owns the wrapper and this
+/// crate carries none. A boot without it refuses here, where the caller reads why; a missing
+/// wrapper used to reach `sh` instead, and every boot then returned an empty console that looked
+/// like a guest which printed nothing.
 fn bounded_wrapper() -> PathBuf {
-    let path = std::env::var_os("QEMU_BOUNDED")
-        .map_or_else(|| PathBuf::from("helpers/qemu-bounded.sh"), PathBuf::from);
+    let Some(path) = std::env::var_os("QEMU_BOUNDED").map(PathBuf::from) else {
+        panic!("QEMU_BOUNDED: name the bounded-QEMU wrapper this boot runs under");
+    };
     assert!(
         path.is_file(),
-        "{}: set QEMU_BOUNDED to the bounded-QEMU wrapper, or run from the checkout that holds it",
+        "{}: QEMU_BOUNDED names no file",
         path.display()
     );
     path
