@@ -24,8 +24,9 @@ Usage: qemu_round_trip.py <architecture> <work-directory>
    (`target/nifefs-blank.img`): `e2fsck -fn` on a copy of the partition must find it clean, and
    `debugfs` must read back the file the formatter wrote.
 
-Each step that fails stops the run with what it printed. Needs borg 1.4 (borg_round_trip.py pins
-the version), e2fsprogs 1.47 or later, Linux, and what `script/test` needs.
+Each step that fails stops the run with what it printed. Run it from a `nifeos/nife` checkout, or
+set `NIFE_ROOT` to one. Needs borg 1.4 (borg_round_trip.py pins the version), e2fsprogs 1.47 or
+later, Linux, and what `script/test` needs.
 
 Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names files.
 """
@@ -39,8 +40,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import borg_round_trip as borg  # noqa: E402
 
+
+def nife_root():
+    """The `nifeos/nife` checkout this script boots: `NIFE_ROOT`, or the working directory."""
+    root = os.environ.get('NIFE_ROOT') or os.getcwd()
+    if not os.path.isfile(os.path.join(root, 'script', 'test')):
+        sys.exit('qemu_round_trip.py: run from nifeos/nife, or set NIFE_ROOT to its checkout')
+    return os.path.abspath(root)
+
+
 ARCHITECTURES = ('aarch64', 'riscv64', 'x86_64')
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = nife_root()
 BLANK = os.path.join(ROOT, 'target', 'nifefs-blank.img')
 # The data partition's place on the blank disk, in 512-byte sectors, and the file the formatter
 # writes into it: `moho_abi::blank_disk` (DATA, MADE_NAME, MADE_BODY).
