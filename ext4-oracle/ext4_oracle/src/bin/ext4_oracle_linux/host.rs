@@ -60,6 +60,26 @@ fn find(name: &str) -> PathBuf {
 /// The modules the sweep's guest loads: btrfs, which a distribution kernel builds as a module.
 pub(super) const MODULES: [&str; 1] = ["btrfs"];
 
+/// The bounded-QEMU wrapper a boot runs under, named by `QEMU_BOUNDED`.
+///
+/// The wrapper kills QEMU when the bound expires, which a boot cannot do with a timer of its own,
+/// because QEMU installs a handler for `SIGALRM` and swallows it. The variable is required rather
+/// than defaulted to a path, because the harness that runs this binary owns the wrapper and this
+/// crate carries none. A boot without it refuses here, where the caller reads why; a missing
+/// wrapper used to reach `sh` instead, and every boot then returned an empty console that looked
+/// like a guest which printed nothing.
+fn bounded_wrapper() -> PathBuf {
+    let Some(path) = std::env::var_os("QEMU_BOUNDED").map(PathBuf::from) else {
+        panic!("QEMU_BOUNDED: name the bounded-QEMU wrapper this boot runs under");
+    };
+    assert!(
+        path.is_file(),
+        "{}: QEMU_BOUNDED names no file",
+        path.display()
+    );
+    path
+}
+
 /// The modules `wanted` needs, as the module directory's `modprobe` orders them, each once. A
 /// module the kernel has built in needs none.
 fn module_order(modules: &Path, wanted: &[&str]) -> Vec<PathBuf> {
@@ -207,15 +227,10 @@ impl Guest {
         let mut all = disks[..2].to_vec();
         all.extend(raw_disk(report, "report", "cache=unsafe"));
         all.extend(disks[2..].iter().cloned());
-        let bounded = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../",
-            "helpers",
-            "/qemu-bounded.sh"
-        );
+        let bounded = bounded_wrapper();
         let mut command = Command::new("sh");
         command
-            .arg(bounded)
+            .arg(&bounded)
             .arg(seconds.to_string())
             .arg("qemu-system-x86_64")
             .args(["-machine", "q35,accel=kvm", "-cpu", "host", "-nodefaults"])

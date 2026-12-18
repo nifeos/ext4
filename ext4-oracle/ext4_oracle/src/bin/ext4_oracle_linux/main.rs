@@ -26,8 +26,9 @@
 //! `/lib/modules/<version>`, `<work>` a directory for images and logs, `<expected>` a table to hold
 //! the sweep to (`linux-crash-expected.txt`), and `<tree.tar>` the tree the untar benchmark extracts.
 //! The host needs KVM, QEMU, e2fsprogs, btrfs-progs, a static busybox, zstd and cpio, as a
-//! GitHub-hosted Ubuntu runner can install. CI runs neither the sweep (about 2,700 boots) nor the
-//! benchmark.
+//! GitHub-hosted Ubuntu runner can install, and a bounded-QEMU wrapper named by `QEMU_BOUNDED`,
+//! which kills a boot that runs past its bound. CI runs neither the sweep (about 2,700 boots) nor
+//! the benchmark.
 //!
 //! `read` mounts each image of an ext4 read-test corpus read-only and writes its manifest, for
 //! `kernel_compare.py` to hold to `debugfs` (see `read`). CI runs it where heavy gates run.
