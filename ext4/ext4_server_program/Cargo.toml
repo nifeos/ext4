@@ -55,7 +55,10 @@ subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_sc
 # The formatter's partition table reader, the one `mkfs` and `disk_surveyor` read with.
 globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "dc35d1fbf96482a2042f0e6bf13d542267b7639a" }
 capability_manifest_note = { version = "0.1.0", git = "https://github.com/nifeos/capability_manifest_note", rev = "902f55921dc5f8548cfa2df34a77f720a0e36855" }
-# The system call runtime and the heap, as every EL0 program here takes them.
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "e811e7e6a3797f92321d0bfaf3f003e6883dbfe0" }
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "2c3857a806de29c41c80110525da3239b6491a49" }
+# The system call runtime and the heap, as every EL0 program here takes them. The runtime rev moves
+# with the heap's: `memory_region_heap` at `cf43992` names this one, so each EL0 binary links a
+# single copy of the entry macro. It is three commits past the previous pin, adoption only, so no
+# item changes.
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d" }
 
