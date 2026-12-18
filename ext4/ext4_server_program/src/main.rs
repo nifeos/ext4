@@ -22,7 +22,7 @@ use user_mode_runtime::{
 // `subtree_scope::walk` and every handle through `subtree_scope::admit`, as `redoxfs_server` does,
 // so the progenitor gives its clients a bound badge rather than a caretaker. The package check
 // confirms that the `ext4` package declares it.
-capability_manifest_note::carry_subtree_grants!(capability_manifest_note::Scope::SubtreeScope);
+moho_abi::carry_subtree_grants!(moho_abi::capability_manifest_note::Scope::SubtreeScope);
 
 /// Capability table slots, by convention with `spawn_fs_server`.
 const MEMORY_REGION: u64 = 0;
