@@ -322,7 +322,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             handle,
             name,
             w1,
-            len,
+            length_bytes: len,
         } = draw(u, &held, &closed)?;
         window[..name.len()].copy_from_slice(&name);
         let w0 = request(code, handle, len);
