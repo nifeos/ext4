@@ -51,7 +51,7 @@ version = "0.0.0"
 dependencies = [
  "ext4_server",
  "file_system_fixture",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c)",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc)",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -64,7 +64,7 @@ dependencies = [
  "ext4_oracle",
  "ext4_server",
  "libfuzzer-sys",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c)",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc)",
  "rsext4-fuzz",
 ]
 
@@ -72,7 +72,7 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c)",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc)",
  "subtree_scope",
 ]
 
@@ -153,7 +153,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c#b6aaa484342bb75acc61f1f553a6be0a8876ed6c"
+source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -207,7 +207,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c)",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc)",
  "rsext4",
 ]
 
@@ -235,9 +235,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=be41675dcdb8fa40c0dc893e0418378d92919692#be41675dcdb8fa40c0dc893e0418378d92919692"
+source = "git+https://github.com/nifeos/subtree_scope?rev=652707c6aa9721108c97eb46e2d520ecdb601e26#652707c6aa9721108c97eb46e2d520ecdb601e26"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c)",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc)",
 ]
 
 [[package]]
