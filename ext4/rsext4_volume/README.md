@@ -3,7 +3,7 @@
 [![check](https://github.com/nifeos/ext4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/nifeos/ext4/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/nifeos/ext4#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/rsext4_volume/Cargo.toml)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.95%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/rsext4_volume/Cargo.toml)
 
 An `rsext4` mount as `ext4_server`'s `Volume`, over any block device the server can read. The
 adapter mounts images read-only or read-write, formats new volumes and carries the wall clock into
@@ -34,7 +34,7 @@ cargo test
 
 ## Minimum Rust version
 
-Rust 1.88.
+Rust 1.95.
 
 ## License
 

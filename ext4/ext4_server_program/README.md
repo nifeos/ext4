@@ -3,7 +3,7 @@
 [![check](https://github.com/nifeos/ext4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/nifeos/ext4/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/nifeos/ext4#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/ext4_server_program/Cargo.toml)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.95%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/ext4_server_program/Cargo.toml)
 
 The ext4 server program and its formatter: `ext4_server` serves an `rsext4` mount of a block device
 to every client window the kernel maps, and `ext4_formatter` writes an empty ext4 filesystem into
@@ -35,7 +35,7 @@ cargo test
 
 ## Minimum Rust version
 
-Rust 1.88.
+Rust 1.95.
 
 ## License
 
