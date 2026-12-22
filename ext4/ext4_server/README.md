@@ -3,7 +3,7 @@
 [![check](https://github.com/nifeos/ext4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/nifeos/ext4/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/nifeos/ext4#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/ext4_server/Cargo.toml)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.95%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4/ext4_server/Cargo.toml)
 
 The contract side of an ext4 file server: one confined server holding one block-device capability
 and answering the file-service contract over an ext4 volume. The crate carries no ext4
@@ -34,7 +34,7 @@ cargo test
 
 ## Minimum Rust version
 
-Rust 1.88.
+Rust 1.95.
 
 ## License
 

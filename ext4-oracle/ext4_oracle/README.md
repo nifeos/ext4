@@ -3,7 +3,7 @@
 [![check](https://github.com/nifeos/ext4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/nifeos/ext4/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/nifeos/ext4/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/nifeos/ext4#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4-oracle/ext4_oracle/Cargo.toml)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.95%2B-blue.svg)](https://github.com/nifeos/ext4/blob/main/ext4-oracle/ext4_oracle/Cargo.toml)
 
 The ext4 read-and-write test harness: it compares `ext4_server` and `rsext4` against `debugfs` and
 `e2fsck` over generated images, and records the crash and maturity sweeps as expected tables. The
@@ -30,7 +30,7 @@ so those tools must be installed.
 
 ## Minimum Rust version
 
-Rust 1.88.
+Rust 1.95.
 
 ## License
 
