@@ -7,27 +7,39 @@ permissions:
   contents: read
 jobs:
   weekly-ext4_server:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    permissions:
+      contents: read
+      issues: write
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/ext4_server/Cargo.toml
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
   weekly-rsext4_volume:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    permissions:
+      contents: read
+      issues: write
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/rsext4_volume/Cargo.toml
       settings-drift: false
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
   weekly-ext4_server_program:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    permissions:
+      contents: read
+      issues: write
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/ext4_server_program/Cargo.toml
       settings-drift: false
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
   weekly-ext4_oracle:
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    permissions:
+      contents: read
+      issues: write
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4-oracle/ext4_oracle/Cargo.toml
       settings-drift: false
