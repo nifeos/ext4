@@ -6,7 +6,7 @@
 //! drivers take the link flags differently, so each target gets the flags its driver accepts.
 
 fn main() {
-    // Only a Linux host links through `cc`; every other target keeps the program layout.
+    // Only a Linux host gets the arguments for cc; every other target keeps the program layout.
     let linux_host = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux");
     for bin in ["ext4_server_program", "ext4_formatter"] {
         if !linux_host {

@@ -30,7 +30,7 @@ cargo test
 - A commit and its flushes for every mutating request cost write speed.
 - `rsext4` writes its journal a block at a time, so a create issues several block calls.
 - Every build carries the crash injector, which only the starter can arm.
-- A binary built for a Linux host links but does not run. Pass `--target` for one that does.
+- A binary built for a Linux host links but does not run, and it links only in the dev profile with the GNU C library. Pass `--target` with a bare-metal target for one that runs.
 
 ## Minimum Rust version
 
