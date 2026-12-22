@@ -18,8 +18,8 @@ cargo build --bin ext4_formatter
 
 ## Building and testing
 
-The binaries build for the bare-metal targets. The host tests cover the crash injector and the
-shared pure helpers.
+The binaries run on the bare-metal targets only. A Linux host also links them, to check that the
+package compiles and links. The host tests cover the crash injector and the shared pure helpers.
 
 ```sh
 cargo test
@@ -30,6 +30,8 @@ cargo test
 - A commit and its flushes for every mutating request cost write speed.
 - `rsext4` writes its journal a block at a time, so a create issues several block calls.
 - Every build carries the crash injector, which only the starter can arm.
+- A binary built for a Linux host links but does not run. It links only in the dev profile, for a
+  `-linux-gnu` target. Pass `--target` with a bare-metal target for one that runs.
 
 ## Minimum Rust version
 
