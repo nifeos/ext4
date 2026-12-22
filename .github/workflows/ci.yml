@@ -8,8 +8,14 @@ on:
   # activity type a merge group has.
   merge_group:
     types: [checks_requested]
+  # The push on main is what the release gate reads. A pull request's runs are recorded at the
+  # pull request's head SHA, never at the merge commit a release dispatches at, so without this
+  # trigger no release can pass the gate.
   push:
     branches: [main]
+  # For a push event GitHub lost: a dispatch on main runs the same jobs at the same commit, and the
+  # release gate accepts it there and on no other branch.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,7 +23,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/ext4_server/Cargo.toml
       targets: ''
@@ -26,7 +32,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/rsext4_volume/Cargo.toml
       targets: ''
@@ -38,7 +44,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4/ext4_server_program/Cargo.toml
       targets: ''
@@ -47,7 +53,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@17ebcb54a2e5753b2d88722a54f73d792afe1f85 # v35
     with:
       manifest-path: ext4-oracle/ext4_oracle/Cargo.toml
       targets: ''
