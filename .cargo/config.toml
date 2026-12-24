@@ -1,0 +1,6 @@
+# `x86_64-unknown-none` builds a position-independent executable by default, and nothing relocates
+# one, so this target needs the static relocation model. `aarch64-unknown-none-softfloat` and
+# `riscv64imac-unknown-none-elf` are static without it. Cargo reads this file only when it runs
+# inside the repository, and a `RUSTFLAGS` environment variable replaces the setting.
+[target.x86_64-unknown-none]
+rustflags = ["-C", "relocation-model=static"]
