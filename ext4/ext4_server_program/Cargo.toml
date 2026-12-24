@@ -44,20 +44,19 @@ ext4_server = { version = "0.0.0", path = "../ext4_server" }
 rsext4_volume = { version = "0.0.0", path = "../rsext4_volume" }
 # The wire, at the revision `ext4_server` is built against.
 # The user address-space map: the block and file channels are service windows on it.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "9151e33b5d5a9dcc4f550cc215cfbbae8b710afc" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
-caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "e996e929c10f0b9cbace9336c08d597f28ebc2ec" }
+caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "1c26147fc511516a603aa35c1f5bf8e0e459fb20" }
 # The scope crate `ext4_server` enforces subtree grants with, named directly because the program
 # carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
 # then gives its clients a bound badge rather than a caretaker, as it does `redoxfs_server`'s.
-subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "652707c6aa9721108c97eb46e2d520ecdb601e26" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "96dc8b4c96db104757110a1a90682458e84fdcc3" }
 # The formatter's partition table reader, the one `mkfs` and `disk_surveyor` read with.
 globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "dc35d1fbf96482a2042f0e6bf13d542267b7639a" }
-# The system call runtime and the heap, as every EL0 program here takes them. The runtime rev moves
-# with the heap's: `memory_region_heap` at `cf43992` names this one, so each EL0 binary links a
-# single copy of the entry macro. It is three commits past the previous pin, adoption only, so no
-# item changes.
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "9096ce30f2b5c028a0c8621148dd8171c3c58ff0" }
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "dc05c4de487c0cef37554dc27ffce39fc09e3e6e" }
+# The system call runtime and the heap, as every EL0 program here takes them. The runtime rev
+# moves with the heap's: the pinned `memory_region_heap` names this one, so each EL0 binary links a
+# single copy of the entry macro.
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "4f64dcddd5e724ae1d0f744998b472d68b66d952" }
 
