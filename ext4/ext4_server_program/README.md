@@ -32,6 +32,10 @@ cargo test
 - Every build carries the crash injector, which only the starter can arm.
 - A binary built for a Linux host links but does not run. It links only in the dev profile, for a
   `-linux-gnu` target. Pass `--target` with a bare-metal target for one that runs.
+- Nothing relocates a position-independent program, so an `x86_64-unknown-none` build needs
+  `-C relocation-model=static`. The repository's `.cargo/config.toml` sets it. Cargo reads that file
+  only when it runs inside the repository, and a `RUSTFLAGS` environment variable replaces the
+  setting, so add the option there too.
 
 ## Minimum Rust version
 
