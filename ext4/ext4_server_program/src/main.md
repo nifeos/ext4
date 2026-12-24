@@ -11,6 +11,15 @@ without a flush, so its reply survives a server death and not a power cut. A ref
 answered as the volume's error and retried before each later receive once
 [`Server::commit_deadline`] has passed.
 
+**The reply before the commit has a falsification patch**
+([`main.handle_and_commit.patch`](../boot-falsifications/main.handle_and_commit.patch)): with
+`Server::handle` in place of `Server::handle_and_commit`, the program replies before its journal
+commits, so a kill mid-transaction loses an acknowledged write and the recovering server reads the
+volume's initial 65 bytes. The replay runs in a checkout of `nifeos/nife`, not here. Apply the patch
+to a checkout of this repository, point `ext4_server` at it with a `[patch]` entry in the root
+`Cargo.toml` of `nifeos/nife`, and run `cargo xtask ext4-crash <arch>` there, for aarch64, riscv64
+or x86_64.
+
 # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 - **slot 0**: an untyped budget, the heap's.
 - **slot 1**: the block-service endpoint, `WRITE`.
