@@ -680,6 +680,14 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         self.file_system.sync().map_err(error_number)?;
         Ok(self.flushes.get())
     }
+
+    fn freeze(&mut self) -> Result<u64, ErrorNumber> {
+        // `Clean` and `Committed` are both successes: every change is durable either way. A
+        // volume that a freeze only commits (a deleted file still open, or no journal) is one
+        // the next mount finishes, so there is no error to report.
+        self.file_system.freeze().map_err(error_number)?;
+        Ok(self.flushes.get())
+    }
 }
 
 #[cfg(test)]
@@ -699,6 +707,8 @@ mod tests {
         bytes: Rc<RefCell<Vec<u8>>>,
         /// What `logical_block_size_bytes` answers; `None` for a device that cannot say.
         sector_size_bytes: Option<u32>,
+        /// How many flushes the disk has done, shared by its clones.
+        flushes: Rc<Cell<u64>>,
     }
 
     impl Memory {
@@ -706,6 +716,7 @@ mod tests {
             Self {
                 bytes: Rc::new(RefCell::new(vec![0; blocks * BLOCK_BYTES])),
                 sector_size_bytes,
+                flushes: Rc::new(Cell::new(0)),
             }
         }
     }
@@ -729,7 +740,8 @@ mod tests {
             Ok(())
         }
         fn flush(&mut self) -> Result<u64, ErrorNumber> {
-            Ok(1)
+            self.flushes.set(self.flushes.get() + 1);
+            Ok(self.flushes.get())
         }
         fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
             self.sector_size_bytes.ok_or(Code::InvalidInput)
@@ -924,9 +936,67 @@ mod tests {
     }
 
     fn writable_volume() -> Ext4Volume<Memory> {
+        writable_disk_and_volume().1
+    }
+
+    /// A writable volume and a clone of its disk, for a test that reads what reached it.
+    fn writable_disk_and_volume() -> (Memory, Ext4Volume<Memory>) {
         let disk = Memory::new(BLOCKS, Some(512));
         format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
-        mount_writable_with_clock(disk, Stopped(Some(1_765_000_000_123_456_789))).expect("mount")
+        let clock = Stopped(Some(1_765_000_000_123_456_789));
+        let volume = mount_writable_with_clock(disk.clone(), clock).expect("mount");
+        (disk, volume)
+    }
+
+    /// Whether the superblock on `disk` carries the journal's recovery flag: bit `0x4` of the
+    /// little-endian word of incompatible features at byte 1024 + 0x60.
+    fn has_recovery_flag(disk: &Memory) -> bool {
+        let bytes = disk.bytes.borrow();
+        let mut word = [0u8; 4];
+        word.copy_from_slice(&bytes[1024 + 0x60..1024 + 0x64]);
+        u32::from_le_bytes(word) & 0x4 != 0
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
+    fn a_freeze_leaves_no_journal_to_replay_until_the_next_change() {
+        let (disk, mut volume) = writable_disk_and_volume();
+        let root = volume.root();
+        volume.create_file(root, b"before").expect("create");
+        volume.sync().expect("sync");
+        assert!(has_recovery_flag(&disk));
+
+        let flushes = volume.freeze().expect("freeze");
+        assert!(flushes > 1);
+        assert_eq!(flushes, disk.flushes.get());
+        assert!(!has_recovery_flag(&disk));
+
+        volume.create_file(root, b"after").expect("create");
+        volume.sync().expect("sync");
+        assert!(has_recovery_flag(&disk));
+    }
+
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
+    fn a_freeze_over_an_open_deleted_file_commits_alone() {
+        let (disk, mut volume) = writable_disk_and_volume();
+        let root = volume.root();
+        volume.create_file(root, b"gone").expect("create");
+        let removed = volume.remove_file(root, b"gone").expect("unlink");
+        assert!(removed.last_link);
+
+        volume.freeze().expect("freeze");
+        assert!(has_recovery_flag(&disk));
+
+        volume.release(removed.node).expect("release");
+        volume.freeze().expect("freeze");
+        assert!(!has_recovery_flag(&disk));
     }
 
     #[test]
@@ -950,7 +1020,9 @@ mod tests {
         );
         assert_eq!(volume.set_len(file, 3), Ok(()));
         assert_eq!(volume.status(file).map(|s| s.size_bytes), Ok(3));
-        assert_eq!(volume.sync(), Ok(1));
+        let flushes = volume.sync().expect("sync");
+        assert!(flushes > 1);
+        assert_eq!(flushes, volume.flushes.get());
 
         let link = volume
             .create_symbolic_link(directory, b"link", b"file")

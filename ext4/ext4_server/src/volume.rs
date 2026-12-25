@@ -268,4 +268,15 @@ pub trait Volume {
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
         Err(Code::ReadOnlyFilesystem)
     }
+
+    /// Make every change so far durable, as [`Volume::sync`] does, and where the volume can,
+    /// leave it on the device as an unmount would, so that the next reader has nothing to replay.
+    /// The volume stays mounted and serves the next change as any other. A volume that cannot be
+    /// left clean now commits alone and still succeeds. Returns the flush count as
+    /// [`Volume::sync`] does.
+    ///
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/37-sync-only-freeze, rsext4's own.
+    fn freeze(&mut self) -> Result<u64, ErrorNumber> {
+        Err(Code::ReadOnlyFilesystem)
+    }
 }

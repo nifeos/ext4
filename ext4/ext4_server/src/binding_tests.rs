@@ -164,8 +164,9 @@ fn a_sync_only_badge_syncs_and_does_nothing_else() {
     let mut c = Client::with(Fake::writable());
     assert_eq!(c.call(file_system::Operation::BIND_SYNC, 0, 0, 4).0, 0);
     c.badge = 4;
-    assert_eq!(c.call(file_system::Operation::SYNC, 999, 0, 0).0, 1);
-    assert_eq!(c.server.volume().syncs, 1);
+    assert_eq!(c.call(file_system::Operation::SYNC, 999, 0, 0).0, 101);
+    assert_eq!(c.server.volume().freezes, 1);
+    assert_eq!(c.server.volume().syncs, 0);
     assert_eq!(
         c.open_directory(file_system::ROOT, b"docs"),
         error_word(Code::PermissionDenied)
@@ -185,6 +186,30 @@ fn a_sync_only_badge_syncs_and_does_nothing_else() {
 }
 
 #[test]
+fn a_sync_on_a_handle_never_freezes() {
+    let mut c = Client::with(Fake::writable());
+    assert_eq!(
+        c.call(file_system::Operation::SYNC, file_system::ROOT, 0, 0)
+            .0,
+        1
+    );
+    assert_eq!(c.server.volume().syncs, 1);
+    assert_eq!(
+        c.call(file_system::Operation::BIND, file_system::ROOT, 0, 2)
+            .0,
+        0
+    );
+    c.badge = 2;
+    assert_eq!(
+        c.call(file_system::Operation::SYNC, file_system::ROOT, 0, 0)
+            .0,
+        2
+    );
+    assert_eq!(c.server.volume().syncs, 2);
+    assert_eq!(c.server.volume().freezes, 0);
+}
+
+#[test]
 fn a_sync_only_badge_over_a_read_only_volume_is_refused() {
     let mut c = Client::with(Fake::new());
     assert_eq!(c.call(file_system::Operation::BIND_SYNC, 0, 0, 4).0, 0);
@@ -194,6 +219,7 @@ fn a_sync_only_badge_over_a_read_only_volume_is_refused() {
         error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(c.server.volume().syncs, 0);
+    assert_eq!(c.server.volume().freezes, 0);
 }
 
 #[test]

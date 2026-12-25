@@ -40,6 +40,10 @@ pub(crate) struct Fake {
     pub(crate) syncs: u64,
     /// An error [`Volume::sync`] answers in place of a flush count, when set.
     pub(crate) sync_error: Option<ErrorNumber>,
+    /// How many times [`Volume::freeze`] was called.
+    pub(crate) freezes: u64,
+    /// An error [`Volume::freeze`] answers in place of a flush count, when set.
+    pub(crate) freeze_error: Option<ErrorNumber>,
 }
 
 /// The fake volume's clock, in Unix seconds, for a modification time set to now.
@@ -91,6 +95,8 @@ impl Fake {
             released: Vec::new(),
             syncs: 0,
             sync_error: None,
+            freezes: 0,
+            freeze_error: None,
         }
     }
 
@@ -326,6 +332,15 @@ impl Volume for Fake {
         }
         self.syncs += 1;
         Ok(self.syncs)
+    }
+
+    fn freeze(&mut self) -> Result<u64, ErrorNumber> {
+        if let Some(e) = self.freeze_error {
+            return Err(e);
+        }
+        self.freezes += 1;
+        // Past any count `sync` answers in a test, so a reply says which of the two ran.
+        Ok(100 + self.freezes)
     }
 }
 

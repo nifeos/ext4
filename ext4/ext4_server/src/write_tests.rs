@@ -866,6 +866,7 @@ fn a_volume_with_only_the_read_half_refuses_every_write_read_only() {
     assert_eq!(v.set_modified(2, None), Err(read_only));
     assert_eq!(v.set_modified(2, Some(0)), Err(read_only));
     assert_eq!(v.sync(), Err(read_only));
+    assert_eq!(v.freeze(), Err(read_only));
 }
 
 #[test]

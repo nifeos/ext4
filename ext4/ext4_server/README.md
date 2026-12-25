@@ -9,6 +9,8 @@ The contract side of an ext4 file server: one confined server holding one block-
 and answering the file-service contract over an ext4 volume. The crate carries no ext4
 implementation; `rsext4_volume` plugs one in through `Volume`.
 
+A sync-only badge's `SYNC` leaves the volume clean on the device.
+
 ## EXAMPLES
 
 ```rust
@@ -30,6 +32,8 @@ cargo test
 
 - Symbolic links and special files are listed but cannot be opened.
 - A power cut loses up to the commit interval of acknowledged writes that no `SYNC` covered.
+- While a deleted file is still open, a sync-only badge's `SYNC` commits alone, and the next
+  mount replays the journal and finishes the deletion.
 - `SETXATTR` of a kind other than `RAW` answers `EINVAL`, as an ext4 attribute keeps no kind.
 
 ## Minimum Rust version
