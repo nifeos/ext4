@@ -9,7 +9,8 @@ The contract side of an ext4 file server: one confined server holding one block-
 and answering the file-service contract over an ext4 volume. The crate carries no ext4
 implementation; `rsext4_volume` plugs one in through `Volume`.
 
-A sync-only badge's `SYNC` leaves the volume clean on the device.
+The `SYNC` of a badge bound with `BIND_SYNC` leaves the volume clean on the device, except as
+`BUGS` says.
 
 ## EXAMPLES
 
