@@ -29,6 +29,10 @@ struct Disk {
     log: Vec<Write>,
     /// For each flush, how many writes the disk had seen before it.
     flushes: Vec<usize>,
+    /// Whether the next write of a clean superblock is refused.
+    refuse_clean_superblock: bool,
+    /// Whether a clean superblock write was refused.
+    clean_superblock_write_refused: bool,
 }
 
 /// A device over a [`Disk`] the test also holds.
@@ -62,6 +66,11 @@ impl BlockDevice for Device {
     ) -> Result<(), ErrorNumber> {
         let at = index as usize * block::BLOCK_BYTES;
         let mut disk = self.0.borrow_mut();
+        if disk.refuse_clean_superblock && index == 0 && !has_recovery_flag(&data[1024..]) {
+            disk.refuse_clean_superblock = false;
+            disk.clean_superblock_write_refused = true;
+            return Err(ext4_server::INPUT_OUTPUT_ERROR);
+        }
         disk.image
             .get_mut(at..at + block::BLOCK_BYTES)
             .ok_or(ext4_server::INPUT_OUTPUT_ERROR)?
@@ -149,6 +158,8 @@ impl Client {
             image: std::fs::read(&path).unwrap(),
             log: Vec::new(),
             flushes: Vec::new(),
+            refuse_clean_superblock: false,
+            clean_superblock_write_refused: false,
         }));
         let device = Device(Rc::clone(&disk));
         let mounted = volume::mount_writable_with_clock(device, Unset).expect("mount");
@@ -363,4 +374,47 @@ fn an_open_deleted_file_is_committed_alone() {
     assert_eq!(client.call(UNBADGED, close, handle, 0, 0), 0);
     client.sync(SYNC_ONLY);
     assert!(!client.has_recovery_flag());
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
+fn a_sync_after_a_refused_clean_superblock_write_writes_it_again() {
+    let scratch = Scratch::new("retry");
+    let mut client = server_with_kept(&scratch);
+    client.sync(UNBADGED);
+    assert!(
+        client.has_recovery_flag(),
+        "a SYNC on a handle only commits"
+    );
+    client.disk.borrow_mut().refuse_clean_superblock = true;
+
+    let refused = client.call(
+        SYNC_ONLY,
+        file_system::Operation::SYNC,
+        file_system::ROOT,
+        0,
+        0,
+    );
+    assert_eq!(refused, ext4_server::INPUT_OUTPUT_ERROR.word());
+    assert!(
+        client.disk.borrow().clean_superblock_write_refused,
+        "the clean superblock write was not attempted"
+    );
+    assert!(
+        client.has_recovery_flag(),
+        "the refused write left the flag set"
+    );
+
+    let retried = client.call(
+        SYNC_ONLY,
+        file_system::Operation::SYNC,
+        file_system::ROOT,
+        0,
+        0,
+    );
+    assert!(retried >= 0, "the retried SYNC answered {retried}");
+    assert!(
+        !client.has_recovery_flag(),
+        "the retried SYNC answered {retried} and left the recovery flag set"
+    );
 }
