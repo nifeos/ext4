@@ -754,6 +754,10 @@ mod tests {
     /// The bound starts at `rsext4`'s default and is the one set after, so the server's small
     /// bound reaches the mount.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
     fn the_pending_checkpoint_bound_reaches_the_mount() {
         let disk = Memory::new(BLOCKS, Some(512));
         format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
@@ -803,7 +807,7 @@ mod tests {
         let refused = format(disk.clone(), [1; FORMAT_RANDOM_BYTES]).expect_err("refused");
         assert_eq!(refused.kind(), Ext4ErrorKind::ReadOnly);
         assert!(
-            disk.bytes.borrow().iter().all(|&b| b == 0),
+            *disk.bytes.borrow() == vec![0; BLOCKS * BLOCK_BYTES],
             "nothing was written"
         );
     }
@@ -1018,6 +1022,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
     fn a_read_only_mount_refuses_mutation_and_uses_the_fixed_clock() {
         let disk = Memory::new(BLOCKS, Some(512));
         format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");

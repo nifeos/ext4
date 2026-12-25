@@ -78,6 +78,7 @@ fn image(directory: &Path, size: Option<u64>) -> Vec<u8> {
 
 /// The control: the same links, uncorrupted, read back their targets through the same path.
 #[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
 fn a_link_as_made_reads_its_target() {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let mut v = volume::mount(Memory(image(directory, None))).expect("mount");
@@ -95,6 +96,7 @@ fn a_link_as_made_reads_its_target() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
 fn a_link_sized_one_block_or_more_reads_as_an_error() {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     // `debugfs` sets only the low size word of a link, so the sizes stay below 4 GiB; `rsext4`

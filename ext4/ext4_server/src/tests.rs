@@ -1150,6 +1150,7 @@ fn a_directory_is_listed_once_and_continued_from_the_cursor() {
 /// now stay under [`MAXIMUM_LISTING_CACHE_BYTES`], and a handle whose listing was dropped still
 /// reads the same names from where its cursor stands.
 #[test]
+#[cfg_attr(miri, ignore = "255 listings of 2048 names take Miri most of an hour")]
 fn listings_cached_across_handles_stay_under_the_bound() {
     let mut fake = Fake::new();
     let mut names: Vec<Vec<u8>> = (0..2048u32)
