@@ -42,7 +42,7 @@ moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi"
 # `rsext4`'s own fuzz target bodies, as functions (`rsext4_fuzz::targets`). Pinned at the commit
 # ext4-oracle/ext4_oracle pins `rsext4` at, so the two resolve to one `rsext4` and a finding here is a
 # finding in the commit the oracle measures. Bump the two together.
-rsext4-fuzz = { git = "https://github.com/partsfoundry/rsext4", rev = "cb390b1a20fa2b97e8278f264968291b574a6b09" }
+rsext4-fuzz = { git = "https://github.com/partsfoundry/rsext4", rev = "55930cd04173251d15ff90161fe4bb003ed42fc7" }
 
 # Overflow checks and debug assertions on in an optimised build, as in fuzz/Cargo.toml.
 [profile.release]
