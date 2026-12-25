@@ -917,7 +917,7 @@ mod tests {
 
     /// Whether the superblock on `disk` carries the journal's recovery flag: bit `0x4` of the
     /// little-endian word of incompatible features at byte 1024 + 0x60.
-    fn recovery_flag(disk: &Memory) -> bool {
+    fn has_recovery_flag(disk: &Memory) -> bool {
         let bytes = disk.bytes.borrow();
         let mut word = [0u8; 4];
         word.copy_from_slice(&bytes[1024 + 0x60..1024 + 0x64]);
@@ -934,16 +934,16 @@ mod tests {
         let root = volume.root();
         volume.create_file(root, b"before").expect("create");
         volume.sync().expect("sync");
-        assert!(recovery_flag(&disk));
+        assert!(has_recovery_flag(&disk));
 
         let flushes = volume.freeze().expect("freeze");
         assert!(flushes > 1);
         assert_eq!(flushes, disk.flushes.get());
-        assert!(!recovery_flag(&disk));
+        assert!(!has_recovery_flag(&disk));
 
         volume.create_file(root, b"after").expect("create");
         volume.sync().expect("sync");
-        assert!(recovery_flag(&disk));
+        assert!(has_recovery_flag(&disk));
     }
 
     #[test]
@@ -959,11 +959,11 @@ mod tests {
         assert!(removed.last_link);
 
         volume.freeze().expect("freeze");
-        assert!(recovery_flag(&disk));
+        assert!(has_recovery_flag(&disk));
 
         volume.release(removed.node).expect("release");
         volume.freeze().expect("freeze");
-        assert!(!recovery_flag(&disk));
+        assert!(!has_recovery_flag(&disk));
     }
 
     #[test]
