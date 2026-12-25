@@ -110,6 +110,7 @@ fn stamp(name: &str, clock: Stopped, touch: bool) -> (i64, bool) {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
 fn a_change_carries_the_wall_clock_whole_seconds() {
     let (seconds, clean) = stamp(
         "wall-clock-known.img",
@@ -121,6 +122,7 @@ fn a_change_carries_the_wall_clock_whole_seconds() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
 fn a_change_before_the_clock_is_set_carries_the_fixed_time() {
     let (seconds, clean) = stamp("wall-clock-unknown.img", Stopped(None), false);
     assert_eq!(seconds, volume::FIXED_SECONDS as i64);
@@ -128,6 +130,7 @@ fn a_change_before_the_clock_is_set_carries_the_fixed_time() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
 fn a_utimens_of_now_reads_the_wall_clock() {
     let (seconds, clean) = stamp(
         "wall-clock-touched.img",
