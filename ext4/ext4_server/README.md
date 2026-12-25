@@ -31,10 +31,12 @@ cargo test
 
 ## BUGS
 
-- Symbolic links and special files are listed but cannot be opened.
+- The server lists symbolic links and special files but refuses to open them.
 - A power cut loses up to the commit interval of acknowledged writes that no `SYNC` covered.
-- While a deleted file is still open, a sync-only badge's `SYNC` commits alone, and the next
-  mount replays the journal and finishes the deletion.
+- While a deleted file is still open, the `SYNC` of a sync-only badge (one bound with `BIND_SYNC`)
+  commits alone, and the next mount replays the journal and finishes the deletion.
+- On a volume without a journal, a sync-only badge's `SYNC` writes every change but does not mark
+  the volume clean, so the next `e2fsck` checks it in full.
 - `SETXATTR` of a kind other than `RAW` answers `EINVAL`, as an ext4 attribute keeps no kind.
 
 ## Minimum Rust version
