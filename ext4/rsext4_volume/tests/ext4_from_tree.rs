@@ -62,7 +62,8 @@ fn field(image: &[u8], at: usize) -> [u8; 16] {
     image[at..at + 16].try_into().expect("16 bytes")
 }
 
-/// `bytes` with the version and variant bits of a version 4 UUID, as RFC 9562 says.
+/// `bytes` with the version and variant bits of a version 4 UUID, as RFC (Request for Comments)
+/// 9562 says.
 fn version_4(mut bytes: [u8; 16]) -> [u8; 16] {
     bytes[6] = 0x40 | (bytes[6] & 0x0f);
     bytes[8] = 0x80 | (bytes[8] & 0x3f);

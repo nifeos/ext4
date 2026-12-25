@@ -255,8 +255,8 @@ fn main() {
             exit(3);
         }
     };
-    let second = match file.try_clone() {
-        Ok(second) => second,
+    let for_format = match file.try_clone() {
+        Ok(for_format) => for_format,
         Err(e) => {
             eprintln!("ext4_from_tree: {}: {e}", args[1]);
             exit(3);
@@ -267,7 +267,7 @@ fn main() {
         size_bytes: bytes,
         flushes: 0,
     };
-    if let Err(e) = rsext4_volume::format_with_clock(blocks(second), clock, seed) {
+    if let Err(e) = rsext4_volume::format_with_clock(blocks(for_format), clock, seed) {
         println!("FORMAT-ERROR\t{e:?}");
         exit(2);
     }
