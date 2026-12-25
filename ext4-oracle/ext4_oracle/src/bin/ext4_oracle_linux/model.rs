@@ -334,7 +334,7 @@ mod tests {
     #[test]
     #[cfg_attr(
         miri,
-        ignore = "the model holds a state for each byte written, too many for Miri"
+        ignore = "the model builds a state for each byte written, too many for Miri"
     )]
     fn a_truncate_cut_midway_is_a_state_of_the_model() {
         let m = model();
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     #[cfg_attr(
         miri,
-        ignore = "the model holds a state for each byte written, too many for Miri"
+        ignore = "the model builds a state for each byte written, too many for Miri"
     )]
     fn a_truncate_cut_midway_does_not_excuse_other_bytes() {
         let m = model();
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     #[cfg_attr(
         miri,
-        ignore = "the model holds a state for each byte written, too many for Miri"
+        ignore = "the model builds a state for each byte written, too many for Miri"
     )]
     fn nearest_names_the_state_the_files_are_closest_to() {
         let m = model();
