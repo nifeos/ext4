@@ -832,6 +832,28 @@ mod tests {
         }
     }
 
+    /// Every time the format writes is read from the clock it is given, seen on `lost+found`.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
+    fn a_format_with_a_clock_is_dated_by_it() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        let clock = Stopped(Some(1_765_000_000_123_456_789));
+        format_with_clock(disk.clone(), clock, [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        let mut volume = mount(disk).expect("mount");
+        let root = volume.root();
+        let (node, _) = volume
+            .lookup(root, b"lost+found")
+            .expect("lookup")
+            .expect("present");
+        assert_eq!(
+            volume.status(node).map(|s| s.modification_seconds),
+            Ok(1_765_000_000)
+        );
+    }
+
     #[test]
     fn namespace_prefixes_all_namespaces() {
         use rsext4::XattrNamespace::*;
