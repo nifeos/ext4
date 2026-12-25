@@ -388,14 +388,14 @@ fn a_sync_after_a_refused_clean_superblock_write_writes_it_again() {
     );
     client.disk.borrow_mut().refuse_clean_superblock = true;
 
-    let first = client.call(
+    let refused = client.call(
         SYNC_ONLY,
         file_system::Operation::SYNC,
         file_system::ROOT,
         0,
         0,
     );
-    assert_eq!(first, ext4_server::INPUT_OUTPUT_ERROR.word());
+    assert_eq!(refused, ext4_server::INPUT_OUTPUT_ERROR.word());
     assert!(
         client.disk.borrow().clean_superblock_write_refused,
         "the clean superblock write was not attempted"
@@ -405,16 +405,16 @@ fn a_sync_after_a_refused_clean_superblock_write_writes_it_again() {
         "the refused write left the flag set"
     );
 
-    let second = client.call(
+    let retried = client.call(
         SYNC_ONLY,
         file_system::Operation::SYNC,
         file_system::ROOT,
         0,
         0,
     );
-    assert!(second >= 0, "the retried SYNC answered {second}");
+    assert!(retried >= 0, "the retried SYNC answered {retried}");
     assert!(
         !client.has_recovery_flag(),
-        "the retried SYNC answered {second} and left the recovery flag set"
+        "the retried SYNC answered {retried} and left the recovery flag set"
     );
 }
