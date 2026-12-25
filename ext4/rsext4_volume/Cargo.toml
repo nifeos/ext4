@@ -19,7 +19,7 @@ missing_docs = "warn"
 # 2026-12-04 UTC), at the commit ext4-oracle/ext4_oracle pins (partsfoundry/rsext4, the fork that carries
 # local fixes), pinned by `rev` to a landed commit. The oracle names `rsext4` too, so a bump moves both pins in one
 # change. Default features off, as the oracle takes it.
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "55930cd04173251d15ff90161fe4bb003ed42fc7", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "27b11c26a5401cc01745350a7d86f83077fe40f3", default-features = false }
 # The server's contract side, whose `Volume` and `BlockDevice` this crate implements and adapts.
 ext4_server = { version = "0.0.0", path = "../ext4_server" }
 # The wire, at the revision `ext4_server` is built against.
