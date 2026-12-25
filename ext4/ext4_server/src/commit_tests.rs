@@ -314,3 +314,39 @@ fn a_refused_commit_answers_the_code_the_volume_raised() {
         );
     }
 }
+
+#[test]
+fn a_sync_only_sync_clears_the_deadline_and_a_refused_one_keeps_it() {
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
+    assert_eq!(c.call(file_system::Operation::BIND_SYNC, 0, 0, 4).0, 0);
+    let h = create(&mut c, b"f");
+    assert_eq!(write(&mut c, h, b"x"), 1);
+    let deadline = c.server.commit_deadline();
+    assert!(deadline.is_some());
+    c.badge = 4;
+    c.now = 2 * NANOSECONDS_PER_SECOND;
+    c.server.volume_mut().freeze_error = Some(INPUT_OUTPUT_ERROR);
+    assert_eq!(
+        c.call(file_system::Operation::SYNC, 0, 0, 0).0,
+        error_word(INPUT_OUTPUT_ERROR)
+    );
+    assert_eq!(c.server.commit_deadline(), deadline);
+    c.server.volume_mut().freeze_error = None;
+    assert_eq!(c.call(file_system::Operation::SYNC, 0, 0, 0).0, 101);
+    assert_eq!(c.server.commit_deadline(), None);
+}
+
+#[test]
+fn the_timed_commit_and_the_commit_before_a_reply_never_freeze() {
+    let mut c = writable_at(NANOSECONDS_PER_SECOND);
+    let h = create(&mut c, b"f");
+    assert_eq!(
+        c.server
+            .commit_if_due(NANOSECONDS_PER_SECOND + COMMIT_INTERVAL_NANOSECONDS),
+        Ok(true)
+    );
+    c.window[..1].copy_from_slice(b"x");
+    assert_eq!(committed(&mut c, file_system::Operation::WRITE, h, 1), 1);
+    assert_eq!(c.server.volume().syncs, 2);
+    assert_eq!(c.server.volume().freezes, 0);
+}

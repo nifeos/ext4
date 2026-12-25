@@ -43,6 +43,7 @@ injector** (`inject`). Every boot but a test's passes `0`.
   true before the program stops committing per reply.
 - `rsext4` writes its journal a block at a time: eight `CALL`s a create, where one would do.
 - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
-  between commits, so a reader of the partition while it is mounted finds a journal to replay.
+  between commits until a sync-only badge's `SYNC` clears it, and the next change sets it again.
+  Until then a reader of the partition while it is mounted finds a journal to replay.
 - Every build carries the crash injector, which only the starter (never a client) can arm. A
   build feature, as `file_service_restart_probe` is, would keep it out of shipped images.
