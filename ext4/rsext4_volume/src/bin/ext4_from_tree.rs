@@ -2,96 +2,54 @@
 //! the launch volume `cargo xtask base-image` writes and the boot disks `cargo xtask` builds
 //! (the launch store, which Linux reads back).
 //!
-//! Usage: `ext4_from_tree <image> <mebibytes> <tree>`
+//! Usage: `ext4_from_tree <image> <mebibytes> <tree> [<seed>]`
 //!
 //! It creates `<image>`, or truncates it, at `<mebibytes>` MiB of 512-byte sectors, formats it at
-//! 4 KiB blocks and 256-byte inodes, mounts it writable through
-//! [`rsext4_volume::mount_writable_with_clock`],
+//! 4 KiB blocks and 256-byte inodes through [`rsext4_volume::format_with_clock`], mounts it
+//! writable through [`rsext4_volume::mount_writable_with_clock`],
 //! the mount the on-target server takes, and copies `<tree>` onto the volume's root through the
 //! server's [`Volume`] calls: each directory, regular file and symbolic link under it, in byte
 //! order of name, and nothing else. A link is copied as its target's bytes, not followed. Any
 //! other special file in the tree is refused.
 //!
+//! `<seed>` is 32 bytes as exactly 64 hexadecimal digits, in either case. The first 16 bytes become
+//! the filesystem's universally unique identifier (UUID) and the last 16 its directory hash seed,
+//! each made a version 4 UUID. Without it the tool draws 32 bytes from `/dev/urandom`, so each
+//! image has an identity of its own.
+//!
 //! The format and every node it writes are dated by `SOURCE_DATE_EPOCH` when it is set, and by the
-//! host's clock when it is not, as `redoxfs_host` dates its images: an image made for shipping
-//! (`cargo xtask base-image` always sets the variable) holds the same bytes on every build, and a
-//! test disk's files carry the time they were made. `rsext4` derives the volume's id and hash seed
-//! from constants. No host owner, mode, file time or directory order reaches the volume.
+//! host's clock when it is not, as `redoxfs_host` dates its images, so a test disk's files carry
+//! the time they were made. The same bytes on every build need both `SOURCE_DATE_EPOCH` and a seed.
+//! No host owner, mode, file time or directory order reaches the volume.
 //!
 //! Exits 0 when the volume is written and unmounted; 2 with `FORMAT-ERROR` when the format is
 //! refused (16 MiB is too small for the journal at 4 KiB blocks); 3 with `MOUNT-ERROR`,
-//! `WRITE-ERROR` or `UNMOUNT-ERROR` and what refused it; 64 on a usage error.
+//! `WRITE-ERROR` or `UNMOUNT-ERROR` and what refused it, or when the image or `/dev/urandom` fails;
+//! 64 on a usage error, which leaves an existing image as it was.
 //!
 //! # BUGS
 //!
-//! - **Every volume it writes has the same filesystem universally unique identifier (UUID)**,
-//!   because `rsext4` derives the UUID from constants and takes none from its caller, so a host
-//!   that mounts by UUID cannot tell two such volumes apart.
+//! - **Two images made with one seed share a UUID**, so a caller that ships more than one image
+//!   passes a different seed for each.
 //!
 //! Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 //! calef names files.
 
 use std::fs::{File, OpenOptions};
+use std::io::Read;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::process::exit;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, NodeId, Volume};
 use moho_abi::block;
-use rsext4::error::Ext4Result;
-use rsext4::{
-    BlockIo, Clock, DeviceCapabilities, DeviceGeometry, Ext4Error, Ext4Timestamp, MkfsOptions,
-    SectorId, format,
-};
+use rsext4_volume::FORMAT_RANDOM_BYTES;
 
 /// The logical sector size the image is formatted for, the one every virtio block device in the
 /// boot path reports.
 const SECTOR_BYTES: u32 = 512;
-/// The filesystem block size: what `mkfs.ext4` picks for a volume this size and over.
-const BLOCK_BYTES: u32 = 4096;
-/// The on-disk inode size, room for the extended attributes the launch store keeps in-inode.
-const INODE_BYTES: u16 = 256;
 /// How much of a file one write call carries.
 const WRITE_BYTES: usize = 64 * 1024;
-
-/// The image file as `rsext4`'s device, for the format.
-struct Image {
-    file: File,
-    sectors: u64,
-}
-
-impl BlockIo for Image {
-    fn read(&mut self, buffer: &mut [u8], sector: SectorId, count: u32) -> Ext4Result<()> {
-        let n = SECTOR_BYTES as usize * count as usize;
-        if buffer.len() < n {
-            return Err(Ext4Error::buffer_too_small(buffer.len(), n));
-        }
-        self.file
-            .read_exact_at(&mut buffer[..n], sector.raw() * u64::from(SECTOR_BYTES))
-            .map_err(|_| Ext4Error::io())
-    }
-    fn write(&mut self, buffer: &[u8], sector: SectorId, count: u32) -> Ext4Result<()> {
-        let n = SECTOR_BYTES as usize * count as usize;
-        if buffer.len() < n {
-            return Err(Ext4Error::buffer_too_small(buffer.len(), n));
-        }
-        self.file
-            .write_all_at(&buffer[..n], sector.raw() * u64::from(SECTOR_BYTES))
-            .map_err(|_| Ext4Error::io())
-    }
-    fn flush(&mut self) -> Ext4Result<()> {
-        self.file.sync_data().map_err(|_| Ext4Error::io())
-    }
-    fn geometry(&self) -> DeviceGeometry {
-        DeviceGeometry::new(SECTOR_BYTES, self.sectors)
-    }
-    fn capabilities(&self) -> DeviceCapabilities {
-        DeviceCapabilities {
-            flush: true,
-            ..DeviceCapabilities::default()
-        }
-    }
-}
 
 /// The time the volume records, for the format and every node: `SOURCE_DATE_EPOCH`'s whole seconds
 /// when it is set, for reproducible bytes, and the host's clock when it is not.
@@ -109,16 +67,6 @@ impl EpochClock {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |t| t.as_nanos() as u64),
         }
-    }
-}
-
-impl Clock for EpochClock {
-    fn now(&self) -> Ext4Result<Ext4Timestamp> {
-        let nanoseconds = self.nanoseconds();
-        Ok(Ext4Timestamp::new(
-            (nanoseconds / 1_000_000_000) as i64,
-            (nanoseconds % 1_000_000_000) as u32,
-        ))
     }
 }
 
@@ -182,6 +130,31 @@ impl BlockDevice for FileBlocks {
     }
 }
 
+/// The seed `text` spells, or `None` unless it is exactly two hexadecimal digits, in either case,
+/// for each of [`FORMAT_RANDOM_BYTES`].
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/37-image-identity.
+fn seed_from(text: &str) -> Option<[u8; FORMAT_RANDOM_BYTES]> {
+    // `from_str_radix` takes a sign, so every byte is checked first.
+    if text.len() != 2 * FORMAT_RANDOM_BYTES || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut seed = [0; FORMAT_RANDOM_BYTES];
+    for (i, byte) in seed.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(seed)
+}
+
+/// A seed drawn from the host's `/dev/urandom`, or why it could not be read.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/37-image-identity.
+fn drawn_seed() -> std::io::Result<[u8; FORMAT_RANDOM_BYTES]> {
+    let mut seed = [0; FORMAT_RANDOM_BYTES];
+    File::open("/dev/urandom")?.read_exact(&mut seed)?;
+    Ok(seed)
+}
+
 /// Copy the host directory `from` into the volume's directory `into`, entries in byte order of
 /// name. What refused it, as a line to print, on failure.
 fn copy_tree(volume: &mut impl Volume, from: &Path, into: NodeId) -> Result<(), String> {
@@ -233,8 +206,8 @@ fn copy_tree(volume: &mut impl Volume, from: &Path, into: NodeId) -> Result<(), 
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 4 {
-        eprintln!("usage: ext4_from_tree <image> <mebibytes> <tree>");
+    if !(4..=5).contains(&args.len()) {
+        eprintln!("usage: ext4_from_tree <image> <mebibytes> <tree> [<seed>]");
         exit(64);
     }
     let Ok(mebibytes) = args[2].parse::<u64>() else {
@@ -251,6 +224,22 @@ fn main() {
         },
         Err(_) => EpochClock(None),
     };
+    let seed = match args.get(4) {
+        Some(text) => match seed_from(text) {
+            Some(seed) => seed,
+            None => {
+                eprintln!("ext4_from_tree: the seed is 64 hexadecimal digits");
+                exit(64);
+            }
+        },
+        None => match drawn_seed() {
+            Ok(seed) => seed,
+            Err(e) => {
+                eprintln!("ext4_from_tree: /dev/urandom: {e}");
+                exit(3);
+            }
+        },
+    };
     let bytes = mebibytes << 20;
     let file = OpenOptions::new()
         .read(true)
@@ -266,31 +255,23 @@ fn main() {
             exit(3);
         }
     };
-    let image = Image {
-        file,
-        sectors: bytes / u64::from(SECTOR_BYTES),
-    };
-    let options = MkfsOptions {
-        block_size: BLOCK_BYTES,
-        inode_size: INODE_BYTES,
-    };
-    if let Err(e) = format(image, clock, options) {
-        println!("FORMAT-ERROR\t{e:?}");
-        exit(2);
-    }
-    let file = match OpenOptions::new().read(true).write(true).open(&args[1]) {
-        Ok(file) => file,
+    let for_format = match file.try_clone() {
+        Ok(for_format) => for_format,
         Err(e) => {
             eprintln!("ext4_from_tree: {}: {e}", args[1]);
             exit(3);
         }
     };
-    let blocks = FileBlocks {
+    let blocks = |file| FileBlocks {
         file,
         size_bytes: bytes,
         flushes: 0,
     };
-    let mut volume = match rsext4_volume::mount_writable_with_clock(blocks, clock) {
+    if let Err(e) = rsext4_volume::format_with_clock(blocks(for_format), clock, seed) {
+        println!("FORMAT-ERROR\t{e:?}");
+        exit(2);
+    }
+    let mut volume = match rsext4_volume::mount_writable_with_clock(blocks(file), clock) {
         Ok(volume) => volume,
         Err(e) => {
             println!("MOUNT-ERROR\t{e:?}");
