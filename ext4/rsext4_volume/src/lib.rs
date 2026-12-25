@@ -127,6 +127,17 @@ pub fn format<B: BlockDevice>(
     blocks: B,
     random: [u8; FORMAT_RANDOM_BYTES],
 ) -> Result<(), Ext4Error> {
+    format_with_clock(blocks, FixedClock, random)
+}
+
+/// **[`format()`], with every time on the volume read from `clock`.**
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/37-image-identity.
+pub fn format_with_clock<B: BlockDevice, C: WallClock + Send + 'static>(
+    blocks: B,
+    clock: C,
+    random: [u8; FORMAT_RANDOM_BYTES],
+) -> Result<(), Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
     if !sectors.is_writable() {
         return Err(Ext4Error::read_only());
@@ -141,7 +152,7 @@ pub fn format<B: BlockDevice>(
         inode_size: FORMAT_INODE_BYTES,
     };
     let mut drawn = Drawn { random, used: 0 };
-    rsext4::format_with_entropy(device, ReadClock(FixedClock), &mut drawn, options).map(drop)
+    rsext4::format_with_entropy(device, ReadClock(clock), &mut drawn, options).map(drop)
 }
 
 /// The bytes [`format()`] was given, as `rsext4`'s entropy source: each asked for once, in order, and
@@ -819,6 +830,28 @@ mod tests {
         fn wall_nanoseconds(&self) -> Option<u64> {
             self.0
         }
+    }
+
+    /// Every time the format writes is read from the clock it is given, seen on `lost+found`.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
+    fn a_format_with_a_clock_is_dated_by_it() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        let clock = Stopped(Some(1_765_000_000_123_456_789));
+        format_with_clock(disk.clone(), clock, [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        let mut volume = mount(disk).expect("mount");
+        let root = volume.root();
+        let (node, _) = volume
+            .lookup(root, b"lost+found")
+            .expect("lookup")
+            .expect("present");
+        assert_eq!(
+            volume.status(node).map(|s| s.modification_seconds),
+            Ok(1_765_000_000)
+        );
     }
 
     #[test]
