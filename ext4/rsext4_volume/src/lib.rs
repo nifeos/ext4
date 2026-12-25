@@ -127,6 +127,17 @@ pub fn format<B: BlockDevice>(
     blocks: B,
     random: [u8; FORMAT_RANDOM_BYTES],
 ) -> Result<(), Ext4Error> {
+    format_with_clock(blocks, FixedClock, random)
+}
+
+/// **[`format()`], with every time on the volume read from `clock`.**
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/37-image-identity.
+pub fn format_with_clock<B: BlockDevice, C: WallClock + Send + 'static>(
+    blocks: B,
+    clock: C,
+    random: [u8; FORMAT_RANDOM_BYTES],
+) -> Result<(), Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
     if !sectors.is_writable() {
         return Err(Ext4Error::read_only());
@@ -141,7 +152,7 @@ pub fn format<B: BlockDevice>(
         inode_size: FORMAT_INODE_BYTES,
     };
     let mut drawn = Drawn { random, used: 0 };
-    rsext4::format_with_entropy(device, ReadClock(FixedClock), &mut drawn, options).map(drop)
+    rsext4::format_with_entropy(device, ReadClock(clock), &mut drawn, options).map(drop)
 }
 
 /// The bytes [`format()`] was given, as `rsext4`'s entropy source: each asked for once, in order, and
