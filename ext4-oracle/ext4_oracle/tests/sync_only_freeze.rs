@@ -2,7 +2,8 @@
 //! it: `e2fsck` finds nothing to replay after the freeze, and a power cut after any later write
 //! loses nothing that a reply acknowledged. The requests go through
 //! `Server::handle_and_commit`, as the server program serves them, over an image `mkfs.ext4`
-//! makes.
+//! makes. One test cuts the power during a mount's journal replay: the disk keeps the journal reset
+//! and loses every write that no flush before the reset covered.
 //!
 //! Name: provisional, minted 2026-12-25 (UTC) by lane/37-sync-only-freeze.
 
@@ -221,6 +222,14 @@ fn has_recovery_flag(superblock: &[u8]) -> bool {
     u32::from_le_bytes(word) & 0x4 != 0
 }
 
+/// Whether `write` writes the journal's superblock with no log left to replay: the journal's magic
+/// number and block type 4 (a version 2 superblock) in the first eight bytes, and `s_start` zero in
+/// bytes 28..32, all big-endian.
+fn is_journal_reset(write: &Write) -> bool {
+    let word = |at: usize| u32::from_be_bytes(write.data[at..at + 4].try_into().unwrap());
+    word(0) == 0xC03B_3998 && word(4) == 4 && word(0x1C) == 0
+}
+
 /// `length` bytes that differ along the file.
 fn known_bytes(length: usize) -> Vec<u8> {
     (0..length).map(|i| (i % 251) as u8).collect()
@@ -417,4 +426,52 @@ fn a_sync_after_a_refused_clean_superblock_write_writes_it_again() {
         !client.has_recovery_flag(),
         "the retried SYNC answered {retried} and left the recovery flag set"
     );
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "starts mkfs.ext4, which Miri cannot")]
+fn a_cut_that_keeps_the_journal_reset_keeps_the_synced_file() {
+    let scratch = Scratch::new("replay");
+    let mut client = server_with_kept(&scratch);
+    client.sync(UNBADGED);
+    assert!(client.has_recovery_flag(), "the journal is not empty");
+    let journaled = client.disk.borrow().image.clone();
+    drop(client);
+
+    let disk = Rc::new(RefCell::new(Disk {
+        image: journaled.clone(),
+        log: Vec::new(),
+        flushes: Vec::new(),
+        refuse_clean_superblock: false,
+        clean_superblock_write_refused: false,
+    }));
+    let mounted =
+        volume::mount_writable_with_clock(Device(Rc::clone(&disk)), Unset).expect("mount");
+    drop(mounted);
+
+    let disk = disk.borrow();
+    let reset = disk
+        .log
+        .iter()
+        .position(is_journal_reset)
+        .expect("the replay resets the journal superblock");
+    let flush = disk
+        .flushes
+        .iter()
+        .copied()
+        .filter(|&count| count <= reset)
+        .max()
+        .expect("a flush precedes the journal reset");
+    let mut image = journaled.clone();
+    for (index, write) in disk.log.iter().enumerate() {
+        if index < flush || index == reset {
+            let at = write.block as usize * block::BLOCK_BYTES;
+            image[at..at + block::BLOCK_BYTES].copy_from_slice(&write.data);
+        }
+    }
+    drop(disk);
+
+    let copy = scratch.copy(&image);
+    recover(&copy, "a cut that keeps the journal reset");
+    assert_eq!(read_back(&copy, "kept"), known_bytes(10_000));
 }

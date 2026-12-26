@@ -9,7 +9,8 @@ ruling on `rsext4`, the only [`Volume`] is the one in `ext4-oracle/ext4_oracle`,
 server through contract requests and compares what it answers with what `debugfs` reads.
 
 A read-only [`Volume`] answers every mutating verb `EROFS`; [`Server`] says how a writable
-one is served. A sync-only badge's `SYNC` leaves the volume clean on the device.
+one is served. The `SYNC` of a badge bound with `BIND_SYNC` leaves the volume clean on the
+device, except as `BUGS` says.
 
 [`Sectors::mount`] asks the block server its device's logical block size once. A server that
 cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sectors of
@@ -28,8 +29,10 @@ cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sector
 - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
   The deadline is the serving loop's to wait on, with a timer held to it by [`CommitTimer`].
-- While a deleted file is still open, a sync-only badge's `SYNC` commits alone, and the next
-  mount replays the journal and finishes the deletion.
+- While a deleted file is still open, the `SYNC` of a sync-only badge (one bound with `BIND_SYNC`)
+  commits alone, and the next mount replays the journal and finishes the deletion.
+- On a volume without a journal, a sync-only badge's `SYNC` writes every change but does not mark
+  the volume clean, so the next `e2fsck` checks it in full.
 - No boot check refuses a commit, so no boot arms `ext4/ext4_server_program`'s commit timer:
   its wake-up is proven only by [`CommitTimer`]'s host tests. A probe that refuses one commit,
   as the program's crash injector tears a write, would prove the retry at its deadline.
