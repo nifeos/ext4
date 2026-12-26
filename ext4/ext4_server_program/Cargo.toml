@@ -45,7 +45,8 @@ bench = false
 # `user_mode_runtime` and `memory_region_heap` here, `subtree_scope` in `ext4_server`, and
 # `file_system_fixture` in `ext4_oracle`. It also moves the `moho_abi` tag and the lockfile in
 # `ext4-oracle/ext4_oracle_fuzz`, a workspace of its own that `.github/dependabot.yml` does not
-# list. Otherwise Cargo builds two copies of a crate.
+# list. `moho_abi` pins `memory_address_kinds` itself, so that tag moves only together with a
+# `moho_abi` tag that pins the same one. Otherwise Cargo builds two copies of a crate.
 
 # The server's contract side and the adapter to `rsext4` beneath it.
 ext4_server = { version = "0.0.0", path = "../ext4_server" }
