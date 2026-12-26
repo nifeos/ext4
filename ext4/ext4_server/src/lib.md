@@ -31,6 +31,8 @@ cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sector
   The deadline is the serving loop's to wait on, with a timer held to it by [`CommitTimer`].
 - While a deleted file is still open, the `SYNC` of a sync-only badge (one bound with `BIND_SYNC`)
   commits alone, and the next mount replays the journal and finishes the deletion.
+- On a volume without a journal, a sync-only badge's `SYNC` writes every change but does not mark
+  the volume clean, so the next `e2fsck` checks it in full.
 - No boot check refuses a commit, so no boot arms `ext4/ext4_server_program`'s commit timer:
   its wake-up is proven only by [`CommitTimer`]'s host tests. A probe that refuses one commit,
   as the program's crash injector tears a write, would prove the retry at its deadline.
