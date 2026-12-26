@@ -32,6 +32,7 @@ jobs:
     uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
     with:
       manifest-path: ext4/ext4_server_program/Cargo.toml
+      targets: 'aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x86_64-unknown-none'
       settings-drift: false
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
@@ -45,3 +46,40 @@ jobs:
       settings-drift: false
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
+  entry-address-ext4_server_program:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The bare-metal build links with `user_mode_runtime`'s `link.ld`, which puts the image at
+      # 0x60000000. A build with `-Tlink.ld` removed still succeeds at the linker's default address,
+      # so read the entry point of each binary for every target.
+      - name: build each bare-metal target and check both entry addresses
+        run: |
+          set -eu
+          for target in aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x86_64-unknown-none; do
+            rustup target add "$target"
+            cargo build --manifest-path ext4/ext4_server_program/Cargo.toml --target "$target"
+            for binary in ext4_server_program ext4_formatter; do
+              entry="$(readelf -h "target/$target/debug/$binary" | awk '/Entry point address:/ {print $4}')"
+              if [ "$entry" != "0x60000000" ]; then
+                echo "$binary for $target has entry address $entry, not 0x60000000"
+                exit 1
+              fi
+            done
+          done
+      # The reusable workflow's `weekly-issue` job sees only its own jobs, so this job reports itself.
+      - name: open an issue when this job fails
+        if: failure() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The weekly entry address check of ext4_server_program failed'
+          open="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq length)"
+          if [ "$open" = 0 ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Read the failing step in $RUN_URL, fix the cause, dispatch the weekly on main and close this issue."
+          fi
