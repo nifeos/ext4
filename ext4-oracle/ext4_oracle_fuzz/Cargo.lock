@@ -35,7 +35,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "domain_name_stub_resolver"
 version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0-pre.4#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "ext4_oracle"
@@ -71,7 +71,7 @@ dependencies = [
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=1d2a1b93a6a7866ba240b12e6cd0525e1019c42a#1d2a1b93a6a7866ba240b12e6cd0525e1019c42a"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=a8a9c457e8e90d720148acc3eb1ba058de02fdbc#a8a9c457e8e90d720148acc3eb1ba058de02fdbc"
 dependencies = [
  "moho_abi",
 ]
@@ -131,12 +131,12 @@ dependencies = [
 [[package]]
 name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?tag=v0.1.0-pre.1#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/nifeos/moho_abi?tag=v0.1.0-pre.4#52748df97b435160190471de1953a2e4d713f0d1"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -218,7 +218,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=96dc8b4c96db104757110a1a90682458e84fdcc3#96dc8b4c96db104757110a1a90682458e84fdcc3"
+source = "git+https://github.com/nifeos/subtree_scope?rev=2d3e93f071be012e447b94b1e2a51f7a950572d9#2d3e93f071be012e447b94b1e2a51f7a950572d9"
 dependencies = [
  "moho_abi",
 ]
