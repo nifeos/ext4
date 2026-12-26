@@ -23,16 +23,18 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@e801b945beb4f2b1621cc645e3443c247c3ba3f4 # v37
     with:
       manifest-path: ext4/ext4_server/Cargo.toml
       targets: ''
       allow-unpublished: true
+      # Its dependency `moho_abi` refuses to build where a pointer is narrower than 64 bits.
+      test-32-bit: false
   check-rsext4_volume:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@e801b945beb4f2b1621cc645e3443c247c3ba3f4 # v37
     with:
       manifest-path: ext4/rsext4_volume/Cargo.toml
       targets: ''
@@ -40,20 +42,24 @@ jobs:
       # The library is covered above 85%; its host image builder binary runs from the image-build
       # scripts rather than cargo test, so the per-file floor cannot judge it.
       coverage-floor: 0
+      # Its dependency `moho_abi` refuses to build where a pointer is narrower than 64 bits.
+      test-32-bit: false
   check-ext4_server_program:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@e801b945beb4f2b1621cc645e3443c247c3ba3f4 # v37
     with:
       manifest-path: ext4/ext4_server_program/Cargo.toml
       targets: ''
       allow-unpublished: true
+      # Its dependency `moho_abi` refuses to build where a pointer is narrower than 64 bits.
+      test-32-bit: false
   check-ext4_oracle:
     permissions:
       contents: read
       security-events: write
-    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@e801b945beb4f2b1621cc645e3443c247c3ba3f4 # v37
     with:
       manifest-path: ext4-oracle/ext4_oracle/Cargo.toml
       targets: ''
@@ -61,3 +67,5 @@ jobs:
       # The library and model tests cover the shared code; the host tools and guest sweeps run
       # from the Python corpus and QEMU scripts rather than cargo test.
       coverage-floor: 0
+      # Its dependency `moho_abi` refuses to build where a pointer is narrower than 64 bits.
+      test-32-bit: false
