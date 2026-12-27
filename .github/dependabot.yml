@@ -16,6 +16,10 @@ updates:
     commit-message:
       prefix: deps
     groups:
+      release-tag-pins:
+        patterns:
+          - "memory_address_kinds"
+          - "moho_abi"
       cargo-minor-patch:
         patterns:
           - "*"
