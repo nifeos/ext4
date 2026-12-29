@@ -9,4 +9,4 @@ power-cut	119	119	10	0	0
 torn-cut	476	476	44	0	0
 reorder	340	340	13	0	0
 lying	238	177	0	10	51
-control	120	69	3	51	0
+control	124	73	3	51	0
