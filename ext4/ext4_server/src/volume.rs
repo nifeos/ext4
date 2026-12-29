@@ -269,14 +269,14 @@ pub trait Volume {
         Err(Code::ReadOnlyFilesystem)
     }
 
-    /// Make every change so far durable, as [`Volume::sync`] does, and where the volume can,
-    /// leave it on the device as an unmount would, so that the next reader has nothing to replay.
-    /// The volume stays mounted and serves the next change as any other. A volume that cannot be
-    /// left clean now commits alone and still succeeds. Returns the flush count as
-    /// [`Volume::sync`] does.
+    /// Make every change so far durable, as [`Volume::sync`] does, and write each one to its own
+    /// place on the device, so that the journal is empty and the next mount has nothing to replay.
+    /// The volume stays mounted and serves the next change as any other. A volume without a
+    /// journal commits alone and still succeeds; any other failure fails the call. Returns the
+    /// flush count as [`Volume::sync`] does.
     ///
-    /// Name: provisional, minted 2026-12-25 (UTC) by lane/37-sync-only-freeze, rsext4's own.
-    fn freeze(&mut self) -> Result<u64, ErrorNumber> {
+    /// Name: provisional, minted 2026-12-29 (UTC) by lane/sync-only-checkpoint.
+    fn checkpoint(&mut self) -> Result<u64, ErrorNumber> {
         Err(Code::ReadOnlyFilesystem)
     }
 }

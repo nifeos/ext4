@@ -20,8 +20,8 @@
 //! first change since the last commit ([`Server::commit_deadline`]). While nothing is
 //! uncommitted there is no deadline, so an idle server wakes for nothing.
 //! [`Server::handle_and_commit`] instead commits every change before its reply. A sync-only
-//! badge's `SYNC` also leaves the volume clean ([`Volume::freeze`]), since the holder asks for
-//! it before the machine stops.
+//! badge's `SYNC` also empties the journal ([`Volume::checkpoint`]), since the holder asks for it
+//! before the machine stops.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
@@ -266,7 +266,7 @@ impl<V: Volume> Server<V> {
     /// anything else is read. Over a writable one, each mutating verb checks the rights its
     /// handle carries first, as the read verbs do, and answers `EROFS` for a mutating right the
     /// handle lacks. An unknown code answers `EINVAL`. A sync-only badge's `SYNC` commits
-    /// everything and leaves the volume clean, since the holder asks for it before the machine
+    /// everything and empties the journal, since the holder asks for it before the machine
     /// stops, and its every other verb answers `EPERM`; a handle a bound badge did not mint, or
     /// any handle under a revoked badge, answers `EBADF`. This is the one place an
     /// [`ErrorNumber`](crate::ErrorNumber) becomes a reply word.
@@ -353,7 +353,7 @@ impl<V: Volume> Server<V> {
             } else if !self.volume.is_writable() {
                 Err(Code::ReadOnlyFilesystem)
             } else {
-                self.freeze_everything().map(with_zero)
+                self.checkpoint_everything().map(with_zero)
             };
         }
         if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
@@ -1154,10 +1154,10 @@ impl<V: Volume> Server<V> {
         i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
     }
 
-    /// Commit everything, make it durable and leave the volume clean where it can be
-    /// ([`Volume::freeze`]), for a sync-only badge's `SYNC`.
-    fn freeze_everything(&mut self) -> Result<i64, ErrorNumber> {
-        let count = self.volume.freeze()?;
+    /// Commit everything, make it durable and empty the journal ([`Volume::checkpoint`]), for a
+    /// sync-only badge's `SYNC`.
+    fn checkpoint_everything(&mut self) -> Result<i64, ErrorNumber> {
+        let count = self.volume.checkpoint()?;
         self.commit_deadline = None;
         i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
     }

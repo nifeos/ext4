@@ -325,19 +325,19 @@ fn a_sync_only_sync_clears_the_deadline_and_a_refused_one_keeps_it() {
     assert!(deadline.is_some());
     c.badge = 4;
     c.now = 2 * NANOSECONDS_PER_SECOND;
-    c.server.volume_mut().freeze_error = Some(INPUT_OUTPUT_ERROR);
+    c.server.volume_mut().checkpoint_error = Some(INPUT_OUTPUT_ERROR);
     assert_eq!(
         c.call(file_system::Operation::SYNC, 0, 0, 0).0,
         error_word(INPUT_OUTPUT_ERROR)
     );
     assert_eq!(c.server.commit_deadline(), deadline);
-    c.server.volume_mut().freeze_error = None;
+    c.server.volume_mut().checkpoint_error = None;
     assert_eq!(c.call(file_system::Operation::SYNC, 0, 0, 0).0, 101);
     assert_eq!(c.server.commit_deadline(), None);
 }
 
 #[test]
-fn the_timed_commit_and_the_commit_before_a_reply_never_freeze() {
+fn the_timed_commit_and_the_commit_before_a_reply_never_checkpoint() {
     let mut c = writable_at(NANOSECONDS_PER_SECOND);
     let h = create(&mut c, b"f");
     assert_eq!(
@@ -348,5 +348,5 @@ fn the_timed_commit_and_the_commit_before_a_reply_never_freeze() {
     c.window[..1].copy_from_slice(b"x");
     assert_eq!(committed(&mut c, file_system::Operation::WRITE, h, 1), 1);
     assert_eq!(c.server.volume().syncs, 2);
-    assert_eq!(c.server.volume().freezes, 0);
+    assert_eq!(c.server.volume().checkpoints, 0);
 }

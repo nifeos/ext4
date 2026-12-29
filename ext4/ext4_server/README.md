@@ -9,8 +9,8 @@ The contract side of an ext4 file server: one confined server holding one block-
 and answering the file-service contract over an ext4 volume. The crate carries no ext4
 implementation; `rsext4_volume` plugs one in through `Volume`.
 
-The `SYNC` of a badge bound with `BIND_SYNC` leaves the volume clean on the device, except as
-`BUGS` says.
+The `SYNC` of a badge bound with `BIND_SYNC` leaves an empty journal on the device, so the next
+mount has nothing to replay.
 
 ## EXAMPLES
 
@@ -33,10 +33,10 @@ cargo test
 
 - The server lists symbolic links and special files but refuses to open them.
 - A power cut loses up to the commit interval of acknowledged writes that no `SYNC` covered.
-- While a deleted file is still open, the `SYNC` of a sync-only badge (one bound with `BIND_SYNC`)
-  commits alone, and the next mount replays the journal and finishes the deletion.
-- On a volume without a journal, a sync-only badge's `SYNC` writes every change but does not mark
-  the volume clean, so the next `e2fsck` checks it in full.
+- The `SYNC` of a sync-only badge (one bound with `BIND_SYNC`) does not mark the volume clean: only
+  an unmount does, so the next `e2fsck` checks it in full.
+- A file deleted while still open keeps its blocks past that `SYNC`; if it is not closed before the
+  machine stops, the next writable mount finishes the deletion.
 - `SETXATTR` of a kind other than `RAW` answers `EINVAL`, as an ext4 attribute keeps no kind.
 
 ## Minimum Rust version
