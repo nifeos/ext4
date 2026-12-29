@@ -357,6 +357,9 @@ fn the_sync_only_sync_leaves_nothing_to_replay_on_the_device() {
     let checked = run("e2fsck", &["-fn"], &copy);
     assert!(checked.status.success(), "e2fsck -fn: {checked:?}");
     assert_eq!(read_back(&copy, "kept"), known_bytes(10_000));
+    // A boot-time check exits 0 only when it did not check the whole volume.
+    let booted = run("e2fsck", &["-p"], &copy);
+    assert!(booted.status.success(), "e2fsck -p: {booted:?}");
     recover(&copy, "a cut right after the reply");
     assert_eq!(read_back(&copy, "kept"), known_bytes(10_000));
 }

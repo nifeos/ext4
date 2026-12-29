@@ -579,9 +579,9 @@ fn judge(image: &[u8], scratch: &Path) -> Verdict {
     let path = scratch.join("image");
     write_sparse(&path, image);
     // The replay and the full check, as the kernel's replay and a boot-time check do them. It exits
-    // 1 after any change, and a crashed volume always changes: a mount marked it not clean, and the
-    // check marks it clean again without a message. So a problem is a message, and an exit of 4 or
-    // more is a volume it could not repair.
+    // 1 after any change, and a sound volume can change too: without a journal, a mount marks it not
+    // clean, and the check marks it clean again without a message. So a problem is a message, and an
+    // exit of 4 or more is a volume it could not repair.
     let repair = e2fsprogs("e2fsck")
         .arg("-fy")
         .arg(&path)

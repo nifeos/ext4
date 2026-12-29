@@ -33,8 +33,8 @@ cargo test
 
 - The server lists symbolic links and special files but refuses to open them.
 - A power cut loses up to the commit interval of acknowledged writes that no `SYNC` covered.
-- The `SYNC` of a sync-only badge (one bound with `BIND_SYNC`) does not mark the volume clean: only
-  an unmount does, so the next `e2fsck` checks it in full.
+- On a volume without a journal, the `SYNC` of a sync-only badge (one bound with `BIND_SYNC`) does
+  not mark the volume clean: only an unmount does, so the next `e2fsck` checks it in full.
 - A file deleted while still open keeps its blocks past that `SYNC`; if it is not closed before the
   machine stops, the next writable mount finishes the deletion.
 - `SETXATTR` of a kind other than `RAW` answers `EINVAL`, as an ext4 attribute keeps no kind.
