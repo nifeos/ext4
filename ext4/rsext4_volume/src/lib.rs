@@ -32,7 +32,7 @@ use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 
 use ext4_server::{
     BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Removed, Sectors,
@@ -143,7 +143,7 @@ pub fn format_with_clock<B: BlockDevice, C: WallClock + Send + 'static>(
         return Err(Ext4Error::read_only());
     }
     let device = Device {
-        sectors,
+        sectors: Rc::new(RefCell::new(sectors)),
         writable: true,
         flushes: Rc::new(Cell::new(0)),
     };
@@ -181,7 +181,7 @@ fn open<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
 ) -> Result<Ext4Volume<B>, Ext4Error> {
     let flushes = Rc::new(Cell::new(0));
     let device = Device {
-        sectors,
+        sectors: Rc::new(RefCell::new(sectors)),
         writable,
         flushes: Rc::clone(&flushes),
     };
@@ -205,7 +205,9 @@ fn open<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub struct Device<B> {
-    sectors: Sectors<B>,
+    /// Shared with every endpoint [`ForkBlockIo::fork_io`] hands out, so that all of them read and
+    /// write through one device. Each call borrows it for its own length and no longer.
+    sectors: Rc<RefCell<Sectors<B>>>,
     writable: bool,
     /// The block server's count of completed flushes, as the last flush answered it.
     flushes: Rc<Cell<u64>>,
@@ -214,6 +216,7 @@ pub struct Device<B> {
 impl<B: BlockDevice> BlockIo for Device<B> {
     fn read(&mut self, buffer: &mut [u8], sector: SectorId, count: u32) -> Ext4Result<()> {
         self.sectors
+            .borrow_mut()
             .read(sector.raw(), count, buffer)
             .map_err(|_| Ext4Error::io())
     }
@@ -222,6 +225,7 @@ impl<B: BlockDevice> BlockIo for Device<B> {
             return Err(Ext4Error::read_only());
         }
         self.sectors
+            .borrow_mut()
             .write(sector.raw(), count, buffer)
             .map_err(|_| Ext4Error::io())
     }
@@ -229,12 +233,17 @@ impl<B: BlockDevice> BlockIo for Device<B> {
         if !self.writable {
             return Ok(());
         }
-        let count = self.sectors.flush().map_err(|_| Ext4Error::io())?;
+        let count = self
+            .sectors
+            .borrow_mut()
+            .flush()
+            .map_err(|_| Ext4Error::io())?;
         self.flushes.set(count);
         Ok(())
     }
     fn geometry(&self) -> DeviceGeometry {
-        DeviceGeometry::new(self.sectors.sector_size_bytes(), self.sectors.sectors())
+        let sectors = self.sectors.borrow();
+        DeviceGeometry::new(sectors.sector_size_bytes(), sectors.sectors())
     }
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
@@ -242,6 +251,16 @@ impl<B: BlockDevice> BlockIo for Device<B> {
             flush: self.writable,
             ..DeviceCapabilities::default()
         }
+    }
+}
+
+impl<B: BlockDevice> ForkBlockIo for Device<B> {
+    fn fork_io(&self) -> Ext4Result<Self> {
+        Ok(Self {
+            sectors: Rc::clone(&self.sectors),
+            writable: self.writable,
+            flushes: Rc::clone(&self.flushes),
+        })
     }
 }
 
@@ -368,6 +387,18 @@ pub fn error_number(error: Ext4Error) -> ErrorNumber {
         Ext4ErrorKind::ReadOnly => Code::ReadOnlyFilesystem,
         _ => ext4_server::INPUT_OUTPUT_ERROR,
     }
+}
+
+/// Whether `error` is `rsext4` refusing to seal a journal commit because the volume has no journal.
+/// The context tells it from every other missing capability, a device that cannot be forked
+/// included.
+fn has_no_journal(error: &Ext4Error) -> bool {
+    matches!(
+        error.context(),
+        Some(ErrorContext::Capability {
+            name: "jbd2:detached_without_journal"
+        })
+    )
 }
 
 fn kind_of(file_type: DirectoryEntryType) -> NodeKind {
@@ -681,11 +712,25 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         Ok(self.flushes.get())
     }
 
-    fn freeze(&mut self) -> Result<u64, ErrorNumber> {
-        // `Clean` and `Committed` are both successes: every change is durable either way. A
-        // volume that a freeze only commits (a deleted file still open, or no journal) is one
-        // the next mount finishes, so there is no error to report.
-        self.file_system.freeze().map_err(error_number)?;
+    fn checkpoint(&mut self) -> Result<u64, ErrorNumber> {
+        // Committed here first, so that a volume without a journal is durable before it is refused
+        // below, and so that the seal below finds no change left to reserve journal space for.
+        self.file_system.sync().map_err(error_number)?;
+        match self.file_system.prepare_sync_for_checkpoint() {
+            Ok(commit) => self
+                .file_system
+                .finish_sync(&mut commit.execute())
+                .map_err(error_number)?,
+            Err(error) if has_no_journal(&error) => return Ok(self.flushes.get()),
+            Err(error) => return Err(error_number(error)),
+        }
+        let checkpoint = self
+            .file_system
+            .prepare_writeback_checkpoint()
+            .map_err(error_number)?;
+        self.file_system
+            .finish_sync(&mut checkpoint.execute())
+            .map_err(error_number)?;
         Ok(self.flushes.get())
     }
 }
@@ -948,13 +993,20 @@ mod tests {
         (disk, volume)
     }
 
-    /// Whether the superblock on `disk` carries the journal's recovery flag: bit `0x4` of the
-    /// little-endian word of incompatible features at byte 1024 + 0x60.
-    fn has_recovery_flag(disk: &Memory) -> bool {
+    /// `s_start` of the journal's superblock on `disk`: the first block of the log to replay, or 0
+    /// when there is nothing to replay. `None` when the disk holds no journal superblock, which
+    /// opens with the magic number and block type 4 (a version 2 superblock), all big-endian.
+    fn journal_start(disk: &Memory) -> Option<u32> {
         let bytes = disk.bytes.borrow();
-        let mut word = [0u8; 4];
-        word.copy_from_slice(&bytes[1024 + 0x60..1024 + 0x64]);
-        u32::from_le_bytes(word) & 0x4 != 0
+        let word = |at: usize| {
+            let mut word = [0u8; 4];
+            word.copy_from_slice(&bytes[at..at + 4]);
+            u32::from_be_bytes(word)
+        };
+        (0..bytes.len())
+            .step_by(BLOCK_BYTES)
+            .find(|&at| word(at) == 0xC03B_3998 && word(at + 4) == 4)
+            .map(|at| word(at + 0x1C))
     }
 
     #[test]
@@ -962,41 +1014,57 @@ mod tests {
         miri,
         ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
     )]
-    fn a_freeze_leaves_no_journal_to_replay_until_the_next_change() {
+    fn a_checkpoint_leaves_no_journal_to_replay_until_the_next_change() {
         let (disk, mut volume) = writable_disk_and_volume();
         let root = volume.root();
         volume.create_file(root, b"before").expect("create");
         volume.sync().expect("sync");
-        assert!(has_recovery_flag(&disk));
+        assert!(journal_start(&disk).is_some_and(|start| start != 0));
 
-        let flushes = volume.freeze().expect("freeze");
+        let flushes = volume.checkpoint().expect("checkpoint");
         assert!(flushes > 1);
         assert_eq!(flushes, disk.flushes.get());
-        assert!(!has_recovery_flag(&disk));
+        assert_eq!(journal_start(&disk), Some(0));
 
         volume.create_file(root, b"after").expect("create");
         volume.sync().expect("sync");
-        assert!(has_recovery_flag(&disk));
+        assert!(journal_start(&disk).is_some_and(|start| start != 0));
     }
 
+    /// The deletion is left to the next writable mount, which finds the file on the orphan list.
     #[test]
     #[cfg_attr(
         miri,
         ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
     )]
-    fn a_freeze_over_an_open_deleted_file_commits_alone() {
+    fn a_checkpoint_over_an_open_deleted_file_empties_the_journal_and_keeps_the_file_open() {
         let (disk, mut volume) = writable_disk_and_volume();
         let root = volume.root();
-        volume.create_file(root, b"gone").expect("create");
+        let file = volume.create_file(root, b"gone").expect("create");
+        assert_eq!(volume.write(file, 0, b"open"), Ok(4));
+        let while_open = volume.statistics().free_blocks;
         let removed = volume.remove_file(root, b"gone").expect("unlink");
         assert!(removed.last_link);
 
-        volume.freeze().expect("freeze");
-        assert!(has_recovery_flag(&disk));
+        volume.checkpoint().expect("checkpoint");
+        assert_eq!(journal_start(&disk), Some(0));
+        let mut back = [0u8; 4];
+        assert_eq!(volume.read(file, 0, &mut back), Ok(4));
+        assert_eq!(&back, b"open");
+        drop(volume);
 
-        volume.release(removed.node).expect("release");
-        volume.freeze().expect("freeze");
-        assert!(!has_recovery_flag(&disk));
+        let mut volume = mount_writable(disk).expect("mount again");
+        assert_eq!(volume.statistics().free_blocks, while_open + 1);
+    }
+
+    /// `rsext4` cannot format a volume without a journal, so `ext4_oracle`'s
+    /// `tests/sync_only_checkpoint.rs` proves on one that this is the error it answers.
+    #[test]
+    fn only_the_missing_journal_is_read_as_a_volume_without_one() {
+        let capability = Ext4Error::unsupported_capability;
+        assert!(has_no_journal(&capability("jbd2:detached_without_journal")));
+        assert!(!has_no_journal(&capability("runtime:entropy")));
+        assert!(!has_no_journal(&Ext4Error::io()));
     }
 
     #[test]
@@ -1148,6 +1216,7 @@ mod tests {
         );
         assert_eq!(volume.write(file, 0, b"x"), Err(Code::ReadOnlyFilesystem));
         assert_eq!(volume.sync(), Ok(0));
+        assert_eq!(volume.checkpoint(), Err(Code::ReadOnlyFilesystem));
         assert_eq!(
             volume.set_modified(file, None),
             Err(Code::ReadOnlyFilesystem)
