@@ -1033,7 +1033,8 @@ mod tests {
 
     /// `rsext4` formats no volume without a journal, so this takes the journal away from one it
     /// formatted: `has_journal` (0x4 of `s_feature_compat`) and `s_journal_inum` are cleared, and
-    /// the superblock's CRC32C is made to match. The CRC here is unfinalized, as ext4 stores it.
+    /// the superblock's Castagnoli checksum is made to match. ext4 stores it without the final
+    /// inversion.
     #[test]
     #[cfg_attr(
         miri,
