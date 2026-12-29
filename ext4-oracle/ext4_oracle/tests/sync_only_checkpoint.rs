@@ -217,8 +217,10 @@ impl Client {
         self.disk
             .borrow()
             .image
-            .chunks_exact(block::BLOCK_BYTES)
-            .find_map(journal_start)
+            .as_chunks::<{ block::BLOCK_BYTES }>()
+            .0
+            .iter()
+            .find_map(|block| journal_start(block))
     }
 
     /// What a power cut now would certainly keep: every write that a flush followed, over
