@@ -228,17 +228,20 @@ ext4-nodelalloc	journal	lying-flush	all	200	190	0	0	0	0	0	0	10	0
 ext4-nodelalloc	journal	lying-flush	metadata	2	2	0	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	lying-flush	journal	198	188	0	0	0	0	0	0	10	0
 rsext4	journal	power-cut	all	199	199	0	0	0	0	0	0	0	0
-rsext4	journal	power-cut	file data	34	34	0	0	0	0	0	0	0	0
-rsext4	journal	power-cut	journal	162	162	0	0	0	0	0	0	0	0
-rsext4	journal	torn	all	199	199	31	0	0	0	0	0	0	0
-rsext4	journal	torn	file data	34	34	31	0	0	0	0	0	0	0
-rsext4	journal	torn	journal	162	162	0	0	0	0	0	0	0	0
-rsext4	journal	dropped	all	199	195	0	0	0	0	0	0	4	0
-rsext4	journal	dropped	file data	34	30	0	0	0	0	0	0	4	0
-rsext4	journal	dropped	journal	162	162	0	0	0	0	0	0	0	0
-rsext4	journal	lying-flush	all	200	187	0	0	0	0	0	0	13	0
-rsext4	journal	lying-flush	file data	23	23	0	0	0	0	0	0	0	0
-rsext4	journal	lying-flush	journal	198	185	0	0	0	0	0	0	13	0
+rsext4	journal	power-cut	file data	45	45	0	0	0	0	0	0	0	0
+rsext4	journal	power-cut	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	journal	power-cut	journal	151	151	0	0	0	0	0	0	0	0
+rsext4	journal	torn	all	199	199	33	0	0	0	0	0	0	0
+rsext4	journal	torn	file data	45	45	33	0	0	0	0	0	0	0
+rsext4	journal	torn	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	journal	torn	journal	151	151	0	0	0	0	0	0	0	0
+rsext4	journal	dropped	all	199	196	0	0	0	0	0	0	3	0
+rsext4	journal	dropped	file data	45	42	0	0	0	0	0	0	3	0
+rsext4	journal	dropped	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	journal	dropped	journal	151	151	0	0	0	0	0	0	0	0
+rsext4	journal	lying-flush	all	200	188	0	0	0	0	0	0	12	0
+rsext4	journal	lying-flush	metadata	2	2	0	0	0	0	0	0	0	0
+rsext4	journal	lying-flush	journal	198	186	0	0	0	0	0	0	12	0
 # driver	workload	points both read	readers disagree	debugfs refused to open
 ext4	delalloc	591	0	3
 ext4-nodelalloc	delalloc	591	0	3
