@@ -1031,6 +1031,43 @@ mod tests {
         assert!(journal_start(&disk).is_some_and(|start| start != 0));
     }
 
+    /// `rsext4` formats no volume without a journal, so this takes the journal away from one it
+    /// formatted: `has_journal` (0x4 of `s_feature_compat`) and `s_journal_inum` are cleared, and
+    /// the superblock's CRC32C is made to match. The CRC here is unfinalized, as ext4 stores it.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "formats 32 MiB again; the other mount tests cover that under Miri"
+    )]
+    fn a_checkpoint_of_a_volume_without_a_journal_is_a_sync() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        {
+            let mut bytes = disk.bytes.borrow_mut();
+            let superblock = &mut bytes[1024..2048];
+            assert_eq!(superblock[0x5C] & 0x4, 0x4);
+            superblock[0x5C] &= !0x4;
+            superblock[0xE0..0xE4].fill(0);
+            let checksum = superblock[..0x3FC].iter().fold(u32::MAX, |crc, &byte| {
+                (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+                    (crc >> 1) ^ (0x82F6_3B78 * (crc & 1))
+                })
+            });
+            superblock[0x3FC..].copy_from_slice(&checksum.to_le_bytes());
+        }
+        let mut volume = mount_writable(disk.clone()).expect("mount");
+        let root = volume.root();
+        volume.create_file(root, b"kept").expect("create");
+        let before = disk.flushes.get();
+        let flushes = volume.checkpoint().expect("checkpoint");
+        assert!(flushes > before);
+        assert_eq!(flushes, disk.flushes.get());
+
+        drop(volume);
+        let mut again = mount(disk).expect("mount again");
+        assert!(again.lookup(root, b"kept").is_ok());
+    }
+
     /// The deletion is left to the next writable mount, which finds the file on the orphan list.
     #[test]
     #[cfg_attr(
